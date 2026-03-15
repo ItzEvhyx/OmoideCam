@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import WindowComponents from "@/components/landing_page/window_components";
-import DescriptionComponent from "@/components/landing_page/description_component";
+import DescriptionComponent from "../components/landing_page/description_component";
 import DevInfoComponent from "@/components/landing_page/devinfo_component";
 import TutorialComponent from "@/components/landing_page/tutorial_component";
 
