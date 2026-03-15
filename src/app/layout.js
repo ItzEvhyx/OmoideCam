@@ -14,7 +14,12 @@ const geistMono = Geist_Mono({
 export const metadata = {
   title: "OmoideCam",
   description: "Capture the moment, keep the memory.",
+   icons: {
+    icon: '/public/assets/logos/omoidecam_logo.png',  // place your file in /public
+  },
 };
+
+
 
 export default function RootLayout({ children }) {
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import WindowComponents from "@/components/landing_page/window_components";
 import DescriptionComponent from "@/components/landing_page/description_component";
@@ -38,6 +39,7 @@ function generateDecorations() {
 }
 
 export default function LandingPage() {
+  const router = useRouter();
   const [decorations, setDecorations] = useState([]);
 
   useEffect(() => {
@@ -93,7 +95,14 @@ export default function LandingPage() {
           .deco { opacity: 0.4; }
         }
 
+        @keyframes pagePopIn {
+          0%   { opacity: 0; transform: scale(0.92); }
+          60%  { opacity: 1; transform: scale(1.03); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+
         .content-layer {
+          animation: pagePopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
           position: relative;
           z-index: 1;
         }
@@ -163,6 +172,17 @@ export default function LandingPage() {
           pointer-events: auto;
         }
 
+        @keyframes btnPop {
+          0%   { transform: translate(-50%, -50%) scale(1); }
+          40%  { transform: translate(-50%, -50%) scale(0.88); }
+          70%  { transform: translate(-50%, -50%) scale(1.12); }
+          100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .start-btn-portal:active {
+          animation: btnPop 0.25s ease-out forwards;
+        }
+
         .start-btn {
           display: flex;
           align-items: center;
@@ -182,18 +202,13 @@ export default function LandingPage() {
             0% calc(100% - 6px), 0% 6px
           );
           box-shadow: 4px 4px 0px #5b6fbc, 8px 8px 0px rgba(91,111,188,0.3);
-          transition: transform 0.08s, box-shadow 0.08s;
+          transition: background 0.08s, box-shadow 0.08s;
         }
 
         .start-btn:hover {
           background: #7088e0;
           transform: translate(-1px, -1px);
           box-shadow: 5px 5px 0px #5b6fbc, 10px 10px 0px rgba(91,111,188,0.3);
-        }
-
-        .start-btn:active {
-          transform: translate(3px, 3px);
-          box-shadow: 1px 1px 0px #5b6fbc;
         }
 
         .start-icon {
@@ -234,7 +249,7 @@ export default function LandingPage() {
 
           <div className="windows-wrapper">
             <div className="start-btn-portal">
-              <button className="start-btn">
+              <button className="start-btn" onClick={() => router.push("/selection")}>
                 <img src="/assets/icons/pixel_cam_icon.png" alt="Start" className="start-icon" />
                 Start
               </button>
