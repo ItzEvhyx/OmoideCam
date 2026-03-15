@@ -11,7 +11,7 @@ function r(min, max) { return min + Math.random() * (max - min); }
 
 function generateDecorations() {
   return [
-    ...Array.from({ length: 8 }, () => ({
+    ...Array.from({ length: 28 }, () => ({
       src: "sparkle_icon.png",
       top:  `${r(0, 100)}vh`,
       left: `${r(-2, 98)}%`,
@@ -45,8 +45,8 @@ export default function SelectionPage() {
     <>
       <style>{`
         html, body {
-          overflow: hidden;
           height: 100%;
+          overflow: hidden;
         }
 
         .sel-page {
@@ -56,26 +56,19 @@ export default function SelectionPage() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          overflow: hidden;
+          overflow-y: auto;
+          overflow-x: hidden;
+          scrollbar-width: none;
         }
+        .sel-page::-webkit-scrollbar { display: none; }
 
-        /* ── Page pop-in animation ── */
         @keyframes pagePopIn {
           0%   { opacity: 0; transform: scale(0.92); }
           60%  { opacity: 1; transform: scale(1.03); }
           100% { opacity: 1; transform: scale(1); }
         }
 
-        .sel-content-layer {
-          position: relative;
-          z-index: 1;
-          width: 100%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          animation: pagePopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-        }
-
+        /* Fixed deco layer behind everything */
         .sel-deco-layer {
           position: fixed;
           top: 0;
@@ -116,6 +109,20 @@ export default function SelectionPage() {
           .sel-deco { opacity: 0.4; }
         }
 
+        .sel-content-layer {
+          position: relative;
+          z-index: 1;
+          width: 100%;
+          min-height: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 32px 0 32px 0;
+          box-sizing: border-box;
+          animation: pagePopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+        }
+
         .sel-title {
           text-align: center;
           width: 100%;
@@ -146,6 +153,7 @@ export default function SelectionPage() {
       `}</style>
 
       <main className="sel-page">
+        {/* Decorations — fixed layer always visible */}
         <div className="sel-deco-layer">
           {decorations.map((d, i) => (
             <Image

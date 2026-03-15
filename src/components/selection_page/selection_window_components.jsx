@@ -2,10 +2,12 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import StripLayout from "@/components/selection_page/strip_layout";
 
-function SelectionWindow({ title, icon, iconAlt, heading, description }) {
+function SelectionWindow({ title, icon, iconAlt, heading, description, onClick }) {
   return (
-    <div className="sel-window">
+    <div className="sel-window" onClick={onClick}>
       <div className="sel-titlebar">
         <span className="sel-titlebar-title">{title}</span>
         <div className="sel-titlebar-buttons">
@@ -40,16 +42,62 @@ function SelectionWindow({ title, icon, iconAlt, heading, description }) {
 
 export default function SelectionWindowComponents() {
   const router = useRouter();
+  const [phase, setPhase] = useState("select"); // "select" | "exiting" | "layout"
+
+  function handleWindowClick() {
+    setPhase("exiting");
+    setTimeout(() => setPhase("layout"), 300);
+  }
+
+  // Back from layout → pop back to selection windows
+  function handleLayoutBack() {
+    setPhase("exiting-layout");
+    setTimeout(() => setPhase("select"), 300);
+  }
 
   return (
     <>
       <style>{`
+        @keyframes popOut {
+          0%   { opacity: 1; transform: scale(1); }
+          40%  { opacity: 1; transform: scale(1.06); }
+          100% { opacity: 0; transform: scale(0.85); }
+        }
+
+        @keyframes selPopIn {
+          0%   { opacity: 0; transform: scale(0.88); }
+          60%  { opacity: 1; transform: scale(1.04); }
+          100% { opacity: 1; transform: scale(1); }
+        }
+
         .sel-outer {
           width: 100%;
           display: flex;
           flex-direction: column;
           align-items: center;
           gap: clamp(12px, 1.8vw, 24px);
+          /* Allow scroll when strip layout is shown */
+          overflow-y: auto;
+          overflow-x: hidden;
+          scrollbar-width: none;
+        }
+        .sel-outer::-webkit-scrollbar { display: none; }
+
+        .sel-windows-group {
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: clamp(12px, 1.8vw, 24px);
+        }
+
+        .sel-windows-group--visible {
+          animation: selPopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+        }
+
+        .sel-windows-group--exiting {
+          animation: popOut 0.28s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+          pointer-events: none;
         }
 
         .sel-stack {
@@ -204,7 +252,6 @@ export default function SelectionWindowComponents() {
           white-space: pre-line;
         }
 
-        /* ── Back button ── */
         .back-btn-portal {
           background: #ffffff;
           clip-path: polygon(
@@ -254,7 +301,7 @@ export default function SelectionWindowComponents() {
         .back-btn:hover {
           background: #8fa8e0;
           transform: translate(-1px, -1px);
-          box-shadow: 4px 4px 0px #7088bc, 8px 8px 0px rgba(91,111,188,0.25);
+          box-shadow: 4px 4px 0px #7088bc;
         }
 
         .back-arrow {
@@ -264,30 +311,44 @@ export default function SelectionWindowComponents() {
       `}</style>
 
       <div className="sel-outer">
-        <div className="sel-stack">
-          <SelectionWindow
-            title="upload.exe"
-            icon="upload_icon.png"
-            iconAlt="Upload"
-            heading="UPLOAD"
-            description={`Upload Photos directly to\nOmoideCam and get straight\ninto making your memory\nstrip!`}
-          />
-          <SelectionWindow
-            title="camera.exe"
-            icon="photo_strip_icon.png"
-            iconAlt="Take Photos"
-            heading={`Take\nPhotos`}
-            description={`Take Photos in real time, set\na timer countdown, ready to\nstrike your pose and get\nsnapping!`}
-          />
-        </div>
+        {phase !== "layout" ? (
+          <div className={`sel-windows-group ${
+            phase === "exiting" || phase === "exiting-layout"
+              ? "sel-windows-group--exiting"
+              : "sel-windows-group--visible"
+          }`}>
+            <div className="sel-stack">
+              <SelectionWindow
+                title="upload.exe"
+                icon="upload_icon.png"
+                iconAlt="Upload"
+                heading="UPLOAD"
+                description={`Upload Photos directly to\nOmoideCam and get straight\ninto making your memory\nstrip!`}
+                onClick={handleWindowClick}
+              />
+              <SelectionWindow
+                title="camera.exe"
+                icon="photo_strip_icon.png"
+                iconAlt="Take Photos"
+                heading={`Take\nPhotos`}
+                description={`Take Photos in real time, set\na timer countdown, ready to\nstrike your pose and get\nsnapping!`}
+                onClick={handleWindowClick}
+              />
+            </div>
 
-        {/* Back button */}
-        <div className="back-btn-portal">
-          <button className="back-btn" onClick={() => router.push("/")}>
-            <span className="back-arrow">←</span>
-            Back
-          </button>
-        </div>
+            <div className="back-btn-portal">
+              <button className="back-btn" onClick={() => router.push("/")}>
+                <span className="back-arrow">←</span>
+                Back
+              </button>
+            </div>
+          </div>
+        ) : (
+          <StripLayout
+            onSelect={(layout) => console.log("Selected layout:", layout)}
+            onBack={handleLayoutBack}
+          />
+        )}
       </div>
     </>
   );
