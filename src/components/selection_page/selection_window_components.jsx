@@ -345,7 +345,14 @@ export default function SelectionWindowComponents() {
           </div>
         ) : (
           <StripLayout
-            onSelect={(layout) => console.log("Selected layout:", layout)}
+            onSelect={(layout) => {
+              const params = new URLSearchParams({
+                layout: layout.id,
+                cols: layout.cols,
+                photos: layout.photos,
+              });
+              router.push(`/camera?${params.toString()}`);
+            }}
             onBack={handleLayoutBack}
           />
         )}
