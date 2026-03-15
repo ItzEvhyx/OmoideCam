@@ -113,7 +113,7 @@ export default function TutorialComponent() {
         .step-desc {
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(0.32rem, 0.8vw, 0.48rem);
-          color: #AAB7EE;
+          color:#9EADEB;
           letter-spacing: 0.5px;
           line-height: 2;
           margin: 0;

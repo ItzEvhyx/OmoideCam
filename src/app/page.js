@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
-import NavBar from "@/components/landing_page/navbar_component";
 import WindowComponents from "@/components/landing_page/window_components";
 import DescriptionComponent from "@/components/landing_page/description_component";
 import DevInfoComponent from "@/components/landing_page/devinfo_component";
@@ -11,72 +10,58 @@ import TutorialComponent from "@/components/landing_page/tutorial_component";
 const SPARKLE_SIZES = [60, 75, 90, 107, 85, 70, 95, 80];
 const CLOUD_SIZES   = [180, 220, 260, 290, 320, 359, 200, 240];
 
-// Each cloud gets a unique animation: duration, distance, and phase offset
-function randomCloud(i) {
-  const duration  = 6 + Math.random() * 8;        // 6–14s per cycle
-  const distance  = 40 + Math.random() * 80;      // 40–120px vertical travel
-  const delay     = -(Math.random() * duration);  // stagger so they don't all move together
-  return {
-    src: "pixel_cloud_icon.png",
-    top:  `${Math.random() * 95 - 3}%`,
-    left: `${Math.random() * 100 - 4}%`,
-    size: CLOUD_SIZES[Math.floor(Math.random() * CLOUD_SIZES.length)],
-    flip: Math.random() > 0.5,
-    duration,
-    distance,
-    delay,
-  };
-}
+function r(min, max) { return min + Math.random() * (max - min); }
 
-function randomSparkle() {
-  return {
-    src: "sparkle_icon.png",
-    top:  `${Math.random() * 95}%`,
-    left: `${Math.random() * 98 - 2}%`,
-    size: SPARKLE_SIZES[Math.floor(Math.random() * SPARKLE_SIZES.length)],
-    flip: Math.random() > 0.5,
-    duration: 4 + Math.random() * 4,   // subtle float for sparkles
-    distance: 12 + Math.random() * 20,
-    delay: -(Math.random() * 6),
-  };
+function generateDecorations() {
+  return [
+    ...Array.from({ length: 28 }, () => ({
+      src: "sparkle_icon.png",
+      top:  `${r(0, 290)}vh`,
+      left: `${r(-2, 98)}%`,
+      size: SPARKLE_SIZES[Math.floor(Math.random() * SPARKLE_SIZES.length)],
+      flip: Math.random() > 0.5,
+      duration: r(4, 8),
+      distance: r(12, 28),
+      delay: -r(0, 8),
+    })),
+    ...Array.from({ length: 22 }, () => ({
+      src: "pixel_cloud_icon.png",
+      top:  `${r(0, 290)}vh`,
+      left: `${r(-4, 98)}%`,
+      size: CLOUD_SIZES[Math.floor(Math.random() * CLOUD_SIZES.length)],
+      flip: Math.random() > 0.5,
+      duration: r(6, 14),
+      distance: r(40, 110),
+      delay: -r(0, 14),
+    })),
+  ];
 }
-
-// Generated once — never changes between tab switches
-const DECORATIONS = [
-  ...Array.from({ length: 10 }, () => randomSparkle()),
-  ...Array.from({ length: 8 },  (_, i) => randomCloud(i)),
-];
 
 export default function LandingPage() {
-  const [activeTab, setActiveTab] = useState("Home");
-  const [visible, setVisible]     = useState(true);
+  const [decorations, setDecorations] = useState([]);
 
-  const handleTabChange = useCallback((tab) => {
-    if (tab === activeTab) return;
-    setVisible(false);
-    setTimeout(() => {
-      setActiveTab(tab);
-      setVisible(true);
-    }, 220);
-  }, [activeTab]);
+  useEffect(() => {
+    setDecorations(generateDecorations());
+  }, []);
 
   return (
     <>
       <style>{`
         .landing {
           position: relative;
-          min-height: 100vh;
           scrollbar-width: none;
         }
         .landing::-webkit-scrollbar { display: none; }
 
         .deco-layer {
           position: absolute;
-          inset: 0;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 100%;
           z-index: 0;
           pointer-events: none;
-          /* allow clouds to drift outside the page edges */
-          overflow: visible;
+          overflow: hidden;
         }
 
         .deco {
@@ -86,28 +71,23 @@ export default function LandingPage() {
           object-fit: contain;
         }
 
-        @keyframes floatY {
+        @keyframes decoFloatY {
           0%   { transform: translateY(0); }
           50%  { transform: translateY(var(--dist)); }
           100% { transform: translateY(0); }
         }
-
-        @keyframes floatYFlip {
+        @keyframes decoFloatYFlip {
           0%   { transform: scaleX(-1) translateY(0); }
           50%  { transform: scaleX(-1) translateY(var(--dist)); }
           100% { transform: scaleX(-1) translateY(0); }
         }
-
-        .deco-animated {
-          animation-name: floatY;
+        img.deco.deco-animated {
+          animation-name: decoFloatY;
           animation-timing-function: ease-in-out;
           animation-iteration-count: infinite;
           animation-fill-mode: both;
         }
-
-        .deco-animated.flipped {
-          animation-name: floatYFlip;
-        }
+        img.deco.deco-animated.flipped { animation-name: decoFloatYFlip; }
 
         @media (max-width: 640px) {
           .deco { opacity: 0.4; }
@@ -127,28 +107,15 @@ export default function LandingPage() {
           color: #5b7fcb;
           text-shadow: 0 6px 0px #a8c4f0, 0 10px 18px rgba(100,140,220,0.35);
           letter-spacing: 4px;
-          margin: 0 0 32px 0;
-        }
-
-        .tab-content {
-          transition: opacity 0.22s ease, transform 0.22s ease;
-        }
-
-        .tab-content.hidden {
-          opacity: 0;
-          transform: translateY(8px);
-        }
-
-        .tab-content.shown {
-          opacity: 1;
-          transform: translateY(0);
+          margin: 0 0 40px 0;
         }
 
         .windows-wrapper {
+          position: relative;
           width: 100%;
           display: flex;
           justify-content: center;
-          padding: 0 4vw;
+          padding: 0 4vw 60px 4vw;
           box-sizing: border-box;
         }
 
@@ -159,7 +126,7 @@ export default function LandingPage() {
           justify-content: center;
           align-items: flex-start;
           gap: 20px;
-          padding: 24px 5vw 60px 5vw;
+          padding: 0 5vw 60px 5vw;
           box-sizing: border-box;
         }
 
@@ -174,16 +141,74 @@ export default function LandingPage() {
             flex-direction: column;
             align-items: stretch;
             gap: 16px;
-            padding: 20px 4vw 40px 4vw;
+            padding: 0 4vw 40px 4vw;
           }
+        }
+
+        /* ── Start button — absolutely centered over the windows-wrapper ── */
+        .start-btn-portal {
+          position: absolute;
+          top: 20%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          z-index: 9999;
+          background: #ffffff;
+          clip-path: polygon(
+            8px 0%, calc(100% - 8px) 0%,
+            100% 8px, 100% calc(100% - 8px),
+            calc(100% - 8px) 100%, 8px 100%,
+            0% calc(100% - 8px), 0% 8px
+          );
+          padding: 7px;
+          pointer-events: auto;
+        }
+
+        .start-btn {
+          display: flex;
+          align-items: center;
+          gap: clamp(8px, 1.5vw, 14px);
+          background: #8198ed;
+          border: none;
+          cursor: pointer;
+          padding: clamp(10px, 1.8vw, 16px) clamp(18px, 3vw, 32px);
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.9rem, 2.5vw, 1.6rem);
+          color: #ffffff;
+          letter-spacing: 2px;
+          clip-path: polygon(
+            6px 0%, calc(100% - 6px) 0%,
+            100% 6px, 100% calc(100% - 6px),
+            calc(100% - 6px) 100%, 6px 100%,
+            0% calc(100% - 6px), 0% 6px
+          );
+          box-shadow: 4px 4px 0px #5b6fbc, 8px 8px 0px rgba(91,111,188,0.3);
+          transition: transform 0.08s, box-shadow 0.08s;
+        }
+
+        .start-btn:hover {
+          background: #7088e0;
+          transform: translate(-1px, -1px);
+          box-shadow: 5px 5px 0px #5b6fbc, 10px 10px 0px rgba(91,111,188,0.3);
+        }
+
+        .start-btn:active {
+          transform: translate(3px, 3px);
+          box-shadow: 1px 1px 0px #5b6fbc;
+        }
+
+        .start-icon {
+          display: block;
+          flex-shrink: 0;
+          image-rendering: pixelated;
+          width: clamp(28px, 4vw, 52px);
+          height: clamp(28px, 4vw, 52px);
+          object-fit: contain;
         }
       `}</style>
 
       <main className="landing">
-
-        {/* Decorations — fixed positions, animated independently */}
         <div className="deco-layer">
-          {DECORATIONS.map((d, i) => (
+          {decorations.map((d, i) => (
             <Image
               key={i}
               src={`/assets/icons/${d.src}`}
@@ -204,34 +229,26 @@ export default function LandingPage() {
           ))}
         </div>
 
-        {/* Content */}
         <div className="content-layer">
           <h1 className="title">OmoideCam</h1>
 
-          <NavBar active={activeTab} onChange={handleTabChange} />
-
-          <div className={`tab-content ${visible ? "shown" : "hidden"}`}>
-
-            {activeTab === "Home" && (
-              <div className="windows-wrapper">
-                <WindowComponents />
-              </div>
-            )}
-
-            {activeTab === "How to use" && (
-              <TutorialComponent />
-            )}
-
-            {activeTab === "About" && (
-              <div className="info-row">
-                <DescriptionComponent />
-                <DevInfoComponent />
-              </div>
-            )}
-
+          <div className="windows-wrapper">
+            <div className="start-btn-portal">
+              <button className="start-btn">
+                <img src="/assets/icons/pixel_cam_icon.png" alt="Start" className="start-icon" />
+                Start
+              </button>
+            </div>
+            <WindowComponents />
           </div>
-        </div>
 
+          <div className="info-row">
+            <DescriptionComponent />
+            <DevInfoComponent />
+          </div>
+
+          <TutorialComponent />
+        </div>
       </main>
     </>
   );
