@@ -11,7 +11,7 @@ function r(min, max) { return min + Math.random() * (max - min); }
 
 function generateDecorations() {
   return [
-    ...Array.from({ length: 28 }, () => ({
+    ...Array.from({ length: 10 }, () => ({
       src: "sparkle_icon.png",
       top:  `${r(0, 100)}vh`,
       left: `${r(-2, 98)}%`,
@@ -21,7 +21,7 @@ function generateDecorations() {
       distance: r(12, 28),
       delay: -r(0, 8),
     })),
-    ...Array.from({ length: 8 }, () => ({
+    ...Array.from({ length: 5 }, () => ({
       src: "pixel_cloud_icon.png",
       top:  `${r(0, 100)}vh`,
       left: `${r(-4, 98)}%`,
@@ -44,12 +44,7 @@ export default function SelectionPage() {
   return (
     <>
       <style>{`
-        html, body {
-          height: 100%;
-          overflow: hidden;
-        }
-
-        .sel-page {
+.sel-page {
           position: fixed;
           inset: 0;
           display: flex;
@@ -163,16 +158,15 @@ export default function SelectionPage() {
               width={d.size}
               height={d.size}
               className={`sel-deco sel-deco-animated${d.flip ? " flipped" : ""}`}
-              style={{
-                top: d.top,
-                left: d.left,
-                width: d.size,
-                height: d.size,
-                "--dist": `-${d.distance}px`,
-                animationDuration: `${d.duration}s`,
-                animationDelay: `${d.delay}s`,
-              }}
-            />
+             style={Object.assign({
+              top: d.top,
+              left: d.left,
+              width: d.size,
+              height: d.size,
+              animationDuration: `${d.duration}s`,
+              animationDelay: `${d.delay}s`,
+            }, { "--dist": `-${d.distance}px` })}
+            />  
           ))}
         </div>
 

@@ -231,15 +231,14 @@ export default function LandingPage() {
               width={d.size}
               height={d.size}
               className={`deco deco-animated${d.flip ? " flipped" : ""}`}
-              style={{
+              style={Object.assign({
                 top: d.top,
                 left: d.left,
                 width: d.size,
                 height: d.size,
-                "--dist": `-${d.distance}px`,
                 animationDuration: `${d.duration}s`,
                 animationDelay: `${d.delay}s`,
-              }}
+              }, { "--dist": `-${d.distance}px` })}
             />
           ))}
         </div>
