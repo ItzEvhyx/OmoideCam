@@ -11,61 +11,53 @@ const LAYOUTS = [
   { id: "4x6-8", label: "4x6", sublabel: "8 PHOTO", cols: 2, photos: 8 },
 ];
 
-const VISIBLE_COUNT = 3;
-
-function StripPreview({ layout, selected, onClick }) {
+function StripPreview({ layout, focus }) {
   const slots = Array.from({ length: layout.photos });
 
   return (
-    <div
-      className={`strip-card ${selected ? "strip-card--selected" : ""}`}
-      onClick={onClick}
-    >
-      <div className={`strip-paper ${layout.cols === 2 ? "strip-paper--wide" : ""}`}>
-
-        {/* White outer margin around photo grid */}
-        <div className="strip-inner">
-          <div
-            className="strip-photos-grid"
-            style={{ gridTemplateColumns: `repeat(${layout.cols}, 1fr)` }}
-          >
-            {slots.map((_, i) => (
-              <div key={i} className="strip-photo-slot">
-                <Image
-                  src="/assets/images/placeholder_image.png"
-                  alt="placeholder"
-                  fill
-                  style={{ objectFit: "cover" }}
-                />
-              </div>
-            ))}
+    <div className={`strip-paper ${layout.cols === 2 ? "strip-paper--wide" : ""} ${focus ? "strip-paper--focus" : "strip-paper--peek"}`}>
+      <div className="strip-top-margin" />
+      <div
+        className="strip-photos-grid"
+        style={{ gridTemplateColumns: `repeat(${layout.cols}, 1fr)` }}
+      >
+        {slots.map((_, i) => (
+          <div key={i} className="strip-photo-slot">
+            <Image
+              src="/assets/images/placeholder_image.png"
+              alt="placeholder"
+              fill
+              style={{ objectFit: "cover" }}
+            />
           </div>
-        </div>
-
-        {/* Black footer with OmoideCam text */}
-        <div className="strip-footer-bar">
-          <span className="strip-footer-text">OmoideCam</span>
-        </div>
-
+        ))}
       </div>
-
-      <p className="strip-label">{layout.label}</p>
-      <p className="strip-sublabel">{layout.sublabel}</p>
+      <div className="strip-footer-bar">
+        {focus && <span className="strip-footer-text">OmoideCam</span>}
+      </div>
     </div>
   );
 }
 
 export default function StripLayout({ onSelect, onBack }) {
-  const [selected, setSelected] = useState(null);
-  const [offset, setOffset] = useState(0);
+  const [focusIdx, setFocusIdx] = useState(0);
 
-  const canPrev = offset > 0;
-  const canNext = offset + VISIBLE_COUNT < LAYOUTS.length;
-  const visible = LAYOUTS.slice(offset, offset + VISIBLE_COUNT);
+  const canPrev = focusIdx > 0;
+  const canNext = focusIdx < LAYOUTS.length - 1;
+
+  const prev = focusIdx > 0 ? LAYOUTS[focusIdx - 1] : null;
+  const curr = LAYOUTS[focusIdx];
+  const next = focusIdx < LAYOUTS.length - 1 ? LAYOUTS[focusIdx + 1] : null;
 
   return (
     <>
       <style>{`
+        @keyframes focusPop {
+          0%   { transform: scale(0.82); opacity: 0.4; }
+          60%  { transform: scale(1.06); opacity: 1; }
+          100% { transform: scale(1);    opacity: 1; }
+        }
+
         @keyframes stripPopIn {
           0%   { opacity: 0; transform: scale(0.88); }
           60%  { opacity: 1; transform: scale(1.04); }
@@ -93,13 +85,18 @@ export default function StripLayout({ onSelect, onBack }) {
           text-align: center;
         }
 
+        /* ── Carousel viewport ── */
         .sl-carousel {
+          width: 100%;
           display: flex;
           flex-direction: row;
           align-items: center;
-          gap: clamp(8px, 1.5vw, 20px);
+          justify-content: center;
+          gap: 0;
+          position: relative;
         }
 
+        /* Nav buttons */
         .sl-nav-btn {
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(1rem, 2.5vw, 1.8rem);
@@ -107,8 +104,8 @@ export default function StripLayout({ onSelect, onBack }) {
           background: #8198ed;
           border: 3px solid #5b6fbc;
           border-radius: 8px;
-          width: clamp(34px, 4.5vw, 56px);
-          height: clamp(34px, 4.5vw, 56px);
+          width: clamp(34px, 4.5vw, 52px);
+          height: clamp(34px, 4.5vw, 52px);
           cursor: pointer;
           display: flex;
           align-items: center;
@@ -117,6 +114,7 @@ export default function StripLayout({ onSelect, onBack }) {
           transition: transform 0.08s, box-shadow 0.08s;
           flex-shrink: 0;
           line-height: 1;
+          z-index: 10;
         }
 
         .sl-nav-btn:hover:not(:disabled) {
@@ -135,99 +133,138 @@ export default function StripLayout({ onSelect, onBack }) {
           box-shadow: none;
         }
 
-        .sl-cards-row {
+        /* ── The three-slot stage ── */
+        .sl-stage {
           display: flex;
           flex-direction: row;
-          align-items: flex-end;
-          gap: clamp(18px, 3.5vw, 48px);
+          align-items: center;
+          justify-content: center;
+          /* clips the peeking side strips */
+          overflow: hidden;
+          width: clamp(220px, 55vw, 620px);
+          position: relative;
+          padding: 12px 0 16px 0;
         }
 
-        /* ── Strip card ── */
-        .strip-card {
+        /* Peek slots — left and right, clipped to ~50% */
+        .sl-peek-slot {
+          flex-shrink: 0;
+          /* peek slot is half the focus width visually */
+          width: clamp(40px, 7vw, 80px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          opacity: 0.45;
+          transition: opacity 0.2s;
+          overflow: hidden;
+          /* clips the strip so only half is visible */
+          position: relative;
+        }
+
+        .sl-peek-slot--left {
+          /* show right half of left strip */
+          justify-content: flex-end;
+        }
+
+        .sl-peek-slot--right {
+          /* show left half of right strip */
+          justify-content: flex-start;
+        }
+
+        /* Focus slot */
+        .sl-focus-slot {
+          flex: 1;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 7px;
-          cursor: pointer;
-          transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+          gap: 8px;
           flex-shrink: 0;
         }
 
-        .strip-card:hover {
-          transform: translateY(-6px) scale(1.05);
-        }
-
-        .strip-card--selected .strip-paper {
-          outline: 4px solid #8198ed;
-          outline-offset: 4px;
-          box-shadow: 4px 6px 0px rgba(100,120,190,0.3),
-                      0 0 0 8px rgba(129,152,237,0.2);
-        }
-
-        /* ── Strip outer shell: white background + thick black border ── */
+        /* ── Strip paper ── */
         .strip-paper {
-          width: clamp(75px, 9.5vw, 122px);
           background: #ffffff;
-          border: 4px solid #111111;
-          border-radius: 2px;
+          border-radius: 0;
           display: flex;
           flex-direction: column;
           overflow: hidden;
-          box-shadow: 4px 6px 0px rgba(100,120,190,0.18);
-          transition: outline 0.12s, box-shadow 0.12s;
+          transition: box-shadow 0.2s, transform 0.2s;
         }
 
-        .strip-paper--wide {
-          width: clamp(142px, 18vw, 234px);
+        /* Focus — full size, strong shadow */
+        .strip-paper--focus {
+          animation: focusPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+          width: clamp(100px, 14vw, 180px);
+          box-shadow:
+            0 8px 28px rgba(100, 120, 190, 0.28),
+            0 2px 8px rgba(0,0,0,0.10);
         }
 
-        /* White padding area around the photo grid */
-        .strip-inner {
-          padding: clamp(4px, 0.6vw, 7px);
+        /* Wide (4x6) focus */
+        .strip-paper--wide.strip-paper--focus {
+          width: clamp(190px, 26vw, 340px);
+        }
+
+        /* Peek — smaller, faded */
+        .strip-paper--peek {
+          width: clamp(80px, 12vw, 150px);
+          box-shadow: 0 2px 8px rgba(100,120,190,0.12);
+        }
+
+        .strip-paper--wide.strip-paper--peek {
+          width: clamp(152px, 22vw, 280px);
+        }
+
+        .strip-top-margin {
+          height: clamp(4px, 0.6vw, 8px);
           background: #ffffff;
+          flex-shrink: 0;
         }
 
-        /* Photo grid — black background makes borders between slots */
         .strip-photos-grid {
           display: grid;
-          gap: clamp(2px, 0.35vw, 4px);
-          background: #111111;
-          border: clamp(2px, 0.35vw, 4px) solid #111111;
+          gap: clamp(4px, 0.6vw, 7px);
+          background: #e0e4f0;
+          margin: 0 clamp(4px, 0.6vw, 9px);
+          overflow: hidden;
         }
 
-        /* Each photo slot — portrait ratio */
         .strip-photo-slot {
           position: relative;
           width: 100%;
-          aspect-ratio: 4 / 3;
+          aspect-ratio: 3 / 2;
           background: #e8eaf6;
           overflow: hidden;
         }
 
-        /* Thick black footer */
         .strip-footer-bar {
-          height: clamp(22px, 3.5vw, 40px);
-          background: #111111;
+          height: clamp(14px, 2.2vw, 26px);
+          background: #ffffff;
           flex-shrink: 0;
           display: flex;
           align-items: center;
           justify-content: center;
         }
 
-        /* OmoideCam text in footer */
         .strip-footer-text {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.22rem, 0.7vw, 0.45rem);
-          color: #ffffff;
-          letter-spacing: clamp(1px, 0.2vw, 3px);
+          font-size: clamp(0.16rem, 0.55vw, 0.34rem);
+          color: #8198ed;
+          letter-spacing: clamp(0.5px, 0.15vw, 2px);
           white-space: nowrap;
-          opacity: 0.9;
         }
 
-        /* Labels below strip */
+        /* Focus label */
+        .sl-focus-label {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+        }
+
         .strip-label {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.32rem, 0.95vw, 0.58rem);
+          font-size: clamp(0.35rem, 1vw, 0.62rem);
           color: #5b7fcb;
           margin: 0;
           letter-spacing: 1px;
@@ -235,10 +272,31 @@ export default function StripLayout({ onSelect, onBack }) {
 
         .strip-sublabel {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.28rem, 0.82vw, 0.5rem);
+          font-size: clamp(0.3rem, 0.85vw, 0.52rem);
           color: #8792C4;
           margin: 0;
           letter-spacing: 1px;
+        }
+
+        /* Dot indicators */
+        .sl-dots {
+          display: flex;
+          flex-direction: row;
+          gap: 6px;
+          align-items: center;
+        }
+
+        .sl-dot {
+          width: clamp(6px, 0.9vw, 10px);
+          height: clamp(6px, 0.9vw, 10px);
+          border-radius: 50%;
+          background: #c8d0f0;
+          transition: background 0.2s, transform 0.2s;
+        }
+
+        .sl-dot--active {
+          background: #8198ed;
+          transform: scale(1.3);
         }
 
         /* ── Action buttons ── */
@@ -324,53 +382,72 @@ export default function StripLayout({ onSelect, onBack }) {
           white-space: nowrap;
         }
 
-        .sl-confirm-btn:disabled {
-          opacity: 0.35;
-          cursor: default;
-          box-shadow: none;
+        .sl-confirm-btn:not(:hover) {
+          /* always enabled visually — layout is always selected (default = first) */
         }
 
-        .sl-confirm-btn:not(:disabled):hover {
+        .sl-confirm-btn:hover {
           background: #7088e0;
           transform: translate(-1px, -1px);
           box-shadow: 5px 5px 0px #5b6fbc;
-        }
-
-        @media (max-width: 640px) {
-          .sl-cards-row { gap: 12px; }
-          .strip-paper { width: clamp(58px, 17vw, 90px); }
-          .strip-paper--wide { width: clamp(110px, 32vw, 170px); }
         }
       `}</style>
 
       <div className="sl-root">
         <p className="sl-title">Choose Layout</p>
 
+        {/* Carousel */}
         <div className="sl-carousel">
+          {/* Left nav */}
           <button
             className="sl-nav-btn"
-            onClick={() => setOffset(o => Math.max(0, o - 1))}
+            onClick={() => setFocusIdx(i => Math.max(0, i - 1))}
             disabled={!canPrev}
           >‹</button>
 
-          <div className="sl-cards-row">
-            {visible.map(layout => (
-              <StripPreview
-                key={layout.id}
-                layout={layout}
-                selected={selected === layout.id}
-                onClick={() => setSelected(layout.id)}
-              />
-            ))}
+          {/* Stage: peek left | focus center | peek right */}
+          <div className="sl-stage">
+            {/* Left peek */}
+            <div className="sl-peek-slot sl-peek-slot--left">
+              {prev && <StripPreview layout={prev} focus={false} />}
+            </div>
+
+            {/* Center focus */}
+            <div className="sl-focus-slot">
+              <StripPreview key={focusIdx} layout={curr} focus={true} />
+              <div className="sl-focus-label">
+                <p className="strip-label">{curr.label}</p>
+                <p className="strip-sublabel">{curr.sublabel}</p>
+              </div>
+            </div>
+
+            {/* Right peek */}
+            <div className="sl-peek-slot sl-peek-slot--right">
+              {next && <StripPreview layout={next} focus={false} />}
+            </div>
           </div>
 
+          {/* Right nav */}
           <button
             className="sl-nav-btn"
-            onClick={() => setOffset(o => Math.min(LAYOUTS.length - VISIBLE_COUNT, o + 1))}
+            onClick={() => setFocusIdx(i => Math.min(LAYOUTS.length - 1, i + 1))}
             disabled={!canNext}
           >›</button>
         </div>
 
+        {/* Dot indicators */}
+        <div className="sl-dots">
+          {LAYOUTS.map((_, i) => (
+            <div
+              key={i}
+              className={`sl-dot ${i === focusIdx ? "sl-dot--active" : ""}`}
+              onClick={() => setFocusIdx(i)}
+              style={{ cursor: "pointer" }}
+            />
+          ))}
+        </div>
+
+        {/* Back + Confirm */}
         <div className="sl-actions">
           <div className="sl-btn-portal">
             <button className="sl-back-btn" onClick={onBack}>
@@ -380,8 +457,7 @@ export default function StripLayout({ onSelect, onBack }) {
           <div className="sl-btn-portal">
             <button
               className="sl-confirm-btn"
-              disabled={!selected}
-              onClick={() => selected && onSelect && onSelect(LAYOUTS.find(l => l.id === selected))}
+              onClick={() => onSelect && onSelect(curr)}
             >
               Confirm ›
             </button>
