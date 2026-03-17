@@ -19,7 +19,7 @@ const FILTERS = [
   { id: "sunflower", label: "Flower", src: "/assets/cosmetics/pixel_sunflower.png",   type: "ear_right"    },
 ];
 
-const FILTERS_PER_PAGE = 4; // how many filter slots visible at once
+const FILTERS_PER_PAGE = 4;
 
 // ─── EMA landmark smoother ────────────────────────────────────────────────────
 function smoothLandmarks(prev, next, alpha = 0.4) {
@@ -50,7 +50,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   const [cameraReady,   setCameraReady]   = useState(false);
   const [cameraError,   setCameraError]   = useState(null);
   const [activeFilter,  setActiveFilter]  = useState("none");
-  const [filterPage,    setFilterPage]    = useState(0);
   const [mpReady,       setMpReady]       = useState(false);
   const [mpLoading,     setMpLoading]     = useState(false);
   const [mpError,       setMpError]       = useState(null);
@@ -59,6 +58,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   const [countdown,     setCountdown]     = useState(null);
   const [flash,         setFlash]         = useState(false);
   const [shooting,      setShooting]      = useState(false);
+  const [filterPage,    setFilterPage]    = useState(0);
 
   timerSecsRef.current = timerSecs;
 
@@ -255,9 +255,9 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
       const imgW = faceW * 2.6;   // much bigger
       const imgH = imgW / ar;
 
-      // Image bottom = eyeCentreY + 30% of faceH → pulls image DOWN so ears
+      // Image bottom = eyeCentreY + 65% of faceH → pulls image DOWN so ears
       // sit around the top of the head rather than floating above it
-      const bottomAnchor = eyeCentreY + faceH * 0.30;
+      const bottomAnchor = eyeCentreY + faceH * 0.65;
       const cy = bottomAnchor - imgH / 2;
 
       ctx.translate(faceCx, cy);
@@ -396,6 +396,16 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     <>
       <style>{`
         /* ═══════════════════════════════════════════════
+           SCROLL WRAPPER - MINIMAL
+        ═══════════════════════════════════════════════ */
+        .lp-scroll-wrapper {
+          width: 100%;
+          height: 100%;
+          overflow-y: auto;
+          overflow-x: hidden;
+        }
+
+        /* ═══════════════════════════════════════════════
            WINDOW SHELL
         ═══════════════════════════════════════════════ */
         .lp-window {
@@ -409,6 +419,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           max-width: clamp(340px, 96vw, 900px);
           display: flex;
           flex-direction: column;
+          margin: auto;
         }
         .lp-titlebar {
           background: #8198ed;
@@ -443,26 +454,48 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         }
 
         /* ═══════════════════════════════════════════════
-           FILTER STRIP
+           FILTER STRIP - SCROLLABLE
         ═══════════════════════════════════════════════ */
         .lp-filter-strip-row {
           display: flex; flex-direction: row;
           align-items: center;
           gap: clamp(5px, 1.5vw, 10px);
+          overflow: hidden;
+        }
+        .lp-filter-slots-wrapper {
+          flex: 1;
+          min-width: 0;
+          overflow-x: auto;
+          overflow-y: hidden;
+          scrollbar-width: thin;
+          scrollbar-color: #8198ed #e8ecfa;
+          padding: 4px 0;
+        }
+        .lp-filter-slots-wrapper::-webkit-scrollbar {
+          height: 6px;
+        }
+        .lp-filter-slots-wrapper::-webkit-scrollbar-track {
+          background: #e8ecfa;
+          border-radius: 3px;
+        }
+        .lp-filter-slots-wrapper::-webkit-scrollbar-thumb {
+          background: #8198ed;
+          border-radius: 3px;
+        }
+        .lp-filter-slots-wrapper::-webkit-scrollbar-thumb:hover {
+          background: #5b6fbc;
         }
         .lp-filter-slots {
           display: flex; flex-direction: row;
           gap: clamp(5px, 1.5vw, 10px);
           align-items: center;
-          flex: 1;
-          min-width: 0;
+          padding: 2px;
         }
         /* Filter slot: big on mobile, scales on desktop */
         .lp-filter-slot {
-          flex: 1;
-          min-width: 0;
-          aspect-ratio: 1;
-          max-width: 90px;
+          flex-shrink: 0;
+          width: clamp(60px, 8vw, 80px);
+          height: clamp(60px, 8vw, 80px);
           border: 2.5px solid #8198ed;
           border-radius: 8px;
           background: #e8ecfa;
@@ -490,38 +523,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           width: 82%; height: 82%;
           object-fit: contain; pointer-events: none; display: block;
         }
-
-        /* Nav arrows — square, match slot height via aspect-ratio */
-        .lp-strip-nav {
-          aspect-ratio: 1;
-          width: clamp(38px, 8vw, 56px);
-          flex-shrink: 0;
-          background: #d4dcf7;
-          border: 2.5px solid #8198ed;
-          border-radius: 8px;
-          display: flex; align-items: center; justify-content: center;
-          cursor: pointer;
-          transition: background 0.12s, transform 0.1s;
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.55rem, 2.5vw, 0.85rem);
-          color: #8198ed;
-          text-shadow: 1px 1px 0px #5b6fbc;
-          padding: 0;
-          user-select: none;
-          -webkit-tap-highlight-color: transparent;
-        }
-        .lp-strip-nav:hover:not(:disabled),
-        .lp-strip-nav:active:not(:disabled) { background: #c4cef5; transform: translateY(-1px); }
-        .lp-strip-nav:disabled { opacity: 0.28; cursor: default; }
-
-        .lp-strip-dots {
-          display: flex; gap: 4px; align-items: center; flex-shrink: 0;
-        }
-        .lp-strip-dot {
-          width: 6px; height: 6px; border-radius: 50%;
-          background: #c8d0f0; transition: background 0.2s;
-        }
-        .lp-strip-dot--active { background: #8198ed; }
 
         /* ═══════════════════════════════════════════════
            CONTROLS ROW
@@ -770,9 +771,11 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           .lp-dots { flex-direction: row; gap: 5px; flex-shrink: 0; }
           .lp-dot { width: 7px; height: 7px; }
 
-          /* Filter slots bigger on mobile — 4 visible, larger tap targets */
-          .lp-filter-slot { min-width: clamp(52px, 18vw, 72px); }
-          .lp-strip-nav { width: clamp(44px, 12vw, 60px); }
+          /* Filter slots bigger on mobile */
+          .lp-filter-slot { 
+            width: clamp(56px, 18vw, 72px);
+            height: clamp(56px, 18vw, 72px);
+          }
 
           /* Bigger text throughout on mobile */
           .lp-counter { font-size: 0.48rem; }
@@ -788,194 +791,172 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
         /* Very small screens */
         @media (max-width: 380px) {
-          .lp-filter-slot { min-width: clamp(44px, 20vw, 58px); }
-          .lp-strip-nav { width: clamp(38px, 13vw, 50px); }
+          .lp-filter-slot { 
+            width: clamp(48px, 20vw, 60px);
+            height: clamp(48px, 20vw, 60px);
+          }
         }
       `}</style>
 
-      <div className="lp-window">
-        <div className="lp-titlebar">
-          <span className="lp-titlebar-title">Camera</span>
-          <div className="lp-titlebar-buttons">
-            <button className="lp-btn-win">-</button>
-            <button className="lp-btn-win">[ ]</button>
-            <button className="lp-btn-win">x</button>
-          </div>
-        </div>
-
-        <div className="lp-body">
-
-          {/* ── Filter strip with pagination ── */}
-          <div className="lp-filter-strip-row">
-            {/* Prev arrow */}
-            <button
-              className="lp-strip-nav"
-              onClick={() => setFilterPage(p => Math.max(0, p - 1))}
-              disabled={filterPage === 0}
-            >
-              ❮
-            </button>
-
-            <div className="lp-filter-slots">
-              {visibleFilters.map(f => (
-                <button
-                  key={f.id}
-                  className={`lp-filter-slot${f.id === "none" ? " lp-filter-slot--none" : ""}${activeFilter === f.id ? " lp-filter-slot--active" : ""}`}
-                  onClick={() => setActiveFilter(f.id)}
-                  title={f.label}
-                >
-                  {f.src
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={f.src} alt={f.label} />
-                    : <span>✕</span>
-                  }
-                </button>
-              ))}
-            </div>
-
-            {/* Next arrow */}
-            <button
-              className="lp-strip-nav"
-              onClick={() => setFilterPage(p => Math.min(totalPages - 1, p + 1))}
-              disabled={filterPage >= totalPages - 1}
-            >
-              ❯
-            </button>
-
-            {/* Page dots */}
-            <div className="lp-strip-dots">
-              {Array.from({ length: totalPages }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`lp-strip-dot${i === filterPage ? " lp-strip-dot--active" : ""}`}
-                />
-              ))}
+      <div className="lp-scroll-wrapper">
+        <div className="lp-window">
+          <div className="lp-titlebar">
+            <span className="lp-titlebar-title">Camera</span>
+            <div className="lp-titlebar-buttons">
+              <button className="lp-btn-win">-</button>
+              <button className="lp-btn-win">[ ]</button>
+              <button className="lp-btn-win">x</button>
             </div>
           </div>
 
-          {/* ── Controls row ── */}
-          <div className="lp-controls">
-            {mpLoading && <span className="lp-mp-loading">Loading filters…</span>}
-            {mpError   && <span className="lp-mp-error">{mpError}</span>}
+          <div className="lp-body">
 
-            <div className="lp-timer-wrapper">
-              <button className="lp-timer-btn" onClick={() => !shooting && setTimerOpen(v => !v)}>
-                {timerSecs}s ▾
-              </button>
-              {timerOpen && (
-                <div className="lp-timer-dropdown">
-                  {TIMER_OPTIONS.map(t => (
-                    <div
-                      key={t}
-                      className={`lp-timer-option ${t === timerSecs ? "lp-timer-option--active" : ""}`}
-                      onClick={() => { setTimerSecs(t); setTimerOpen(false); }}
+            {/* ── Filter strip with horizontal scroll ── */}
+            <div className="lp-filter-strip-row">
+              <div className="lp-filter-slots-wrapper">
+                <div className="lp-filter-slots">
+                  {FILTERS.map(f => (
+                    <button
+                      key={f.id}
+                      className={`lp-filter-slot${f.id === "none" ? " lp-filter-slot--none" : ""}${activeFilter === f.id ? " lp-filter-slot--active" : ""}`}
+                      onClick={() => setActiveFilter(f.id)}
+                      title={f.label}
                     >
-                      {t}s
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <span className="lp-counter">{photosTaken}/{totalPhotos}</span>
-          </div>
-
-          {/* ── Main content row ── */}
-          <div className="lp-main">
-            <div className="lp-viewport">
-              {cameraError ? (
-                <div className="lp-placeholder">
-                  <span className="lp-placeholder-text">CAMERA</span>
-                  <span className="lp-error-text">{cameraError}</span>
-                </div>
-              ) : (
-                <>
-                  {!cameraReady && (
-                    <div className="lp-placeholder">
-                      <span className="lp-placeholder-text">CAMERA</span>
-                    </div>
-                  )}
-                  <video
-                    ref={videoRef}
-                    className="lp-video"
-                    autoPlay playsInline muted
-                    style={{ display: cameraReady ? "block" : "none" }}
-                  />
-                  {/* Overlay canvas — NOT CSS-flipped, mirror is handled per-landmark in JS */}
-                  <canvas ref={overlayRef} className="lp-overlay" />
-                </>
-              )}
-
-              {countdown !== null && (
-                <div className="lp-countdown-overlay">
-                  {countdown === "•"
-                    ? <span className="lp-countdown-gap">• • •</span>
-                    : <span key={countdown} className="lp-countdown-num">{countdown}</span>
-                  }
-                </div>
-              )}
-              {flash && <div className="lp-flash" />}
-            </div>
-
-            {/* Layout strip */}
-            <div className="lp-layout-panel">
-              <span className="lp-layout-title">Layout</span>
-              <div className="lp-strip">
-                <div className="lp-strip-top" />
-                <div className="lp-strip-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
-                  {slots.map((photo, i) => (
-                    <div key={i} className={`lp-slot ${photo ? "lp-slot--filled" : "lp-slot--empty"}`}>
-                      {photo
+                      {f.src
                         // eslint-disable-next-line @next/next/no-img-element
-                        ? <img src={photo} alt={`Photo ${i + 1}`} className="lp-slot-img" />
-                        : <span className="lp-slot-num">{i + 1}</span>
+                        ? <img src={f.src} alt={f.label} />
+                        : <span>✕</span>
                       }
-                    </div>
+                    </button>
                   ))}
                 </div>
-                <div className="lp-strip-footer">
-                  <span className="lp-strip-footer-text">OmoideCam</span>
-                </div>
-              </div>
-              <div className="lp-dots">
-                {slots.map((photo, i) => (
-                  <div key={i} className={`lp-dot ${photo ? "lp-dot--filled" : ""}`} />
-                ))}
               </div>
             </div>
-          </div>
 
-          <canvas ref={canvasRef} className="lp-canvas" />
+            {/* ── Controls row ── */}
+            <div className="lp-controls">
+              {mpLoading && <span className="lp-mp-loading">Loading filters…</span>}
+              {mpError   && <span className="lp-mp-error">{mpError}</span>}
 
-          <div className="lp-actions">
-            {!allDone && !shooting && (
+              <div className="lp-timer-wrapper">
+                <button className="lp-timer-btn" onClick={() => !shooting && setTimerOpen(v => !v)}>
+                  {timerSecs}s ▾
+                </button>
+                {timerOpen && (
+                  <div className="lp-timer-dropdown">
+                    {TIMER_OPTIONS.map(t => (
+                      <div
+                        key={t}
+                        className={`lp-timer-option ${t === timerSecs ? "lp-timer-option--active" : ""}`}
+                        onClick={() => { setTimerSecs(t); setTimerOpen(false); }}
+                      >
+                        {t}s
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <span className="lp-counter">{photosTaken}/{totalPhotos}</span>
+            </div>
+
+            {/* ── Main content row ── */}
+            <div className="lp-main">
+              <div className="lp-viewport">
+                {cameraError ? (
+                  <div className="lp-placeholder">
+                    <span className="lp-placeholder-text">CAMERA</span>
+                    <span className="lp-error-text">{cameraError}</span>
+                  </div>
+                ) : (
+                  <>
+                    {!cameraReady && (
+                      <div className="lp-placeholder">
+                        <span className="lp-placeholder-text">CAMERA</span>
+                      </div>
+                    )}
+                    <video
+                      ref={videoRef}
+                      className="lp-video"
+                      autoPlay playsInline muted
+                      style={{ display: cameraReady ? "block" : "none" }}
+                    />
+                    {/* Overlay canvas — NOT CSS-flipped, mirror is handled per-landmark in JS */}
+                    <canvas ref={overlayRef} className="lp-overlay" />
+                  </>
+                )}
+
+                {countdown !== null && (
+                  <div className="lp-countdown-overlay">
+                    {countdown === "•"
+                      ? <span className="lp-countdown-gap">• • •</span>
+                      : <span key={countdown} className="lp-countdown-num">{countdown}</span>
+                    }
+                  </div>
+                )}
+                {flash && <div className="lp-flash" />}
+              </div>
+
+              {/* Layout strip */}
+              <div className="lp-layout-panel">
+                <span className="lp-layout-title">Layout</span>
+                <div className="lp-strip">
+                  <div className="lp-strip-top" />
+                  <div className="lp-strip-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+                    {slots.map((photo, i) => (
+                      <div key={i} className={`lp-slot ${photo ? "lp-slot--filled" : "lp-slot--empty"}`}>
+                        {photo
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={photo} alt={`Photo ${i + 1}`} className="lp-slot-img" />
+                          : <span className="lp-slot-num">{i + 1}</span>
+                        }
+                      </div>
+                    ))}
+                  </div>
+                  <div className="lp-strip-footer">
+                    <span className="lp-strip-footer-text">OmoideCam</span>
+                  </div>
+                </div>
+                <div className="lp-dots">
+                  {slots.map((photo, i) => (
+                    <div key={i} className={`lp-dot ${photo ? "lp-dot--filled" : ""}`} />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <canvas ref={canvasRef} className="lp-canvas" />
+
+            <div className="lp-actions">
+              {!allDone && !shooting && (
+                <div className="lp-action-portal">
+                  <button className="lp-snap-btn" onClick={startShooting} disabled={!cameraReady}>
+                    Start ▶
+                  </button>
+                </div>
+              )}
+              {shooting && (
+                <div className="lp-action-portal">
+                  <button className="lp-stop-btn" onClick={stopShooting}>Stop ■</button>
+                </div>
+              )}
               <div className="lp-action-portal">
-                <button className="lp-snap-btn" onClick={startShooting} disabled={!cameraReady}>
-                  Start ▶
+                <button
+                  className="lp-retake-btn"
+                  onClick={() => { stopShooting(); onRetake(); }}
+                  disabled={photosTaken === 0}
+                >
+                  Retake
                 </button>
               </div>
-            )}
-            {shooting && (
               <div className="lp-action-portal">
-                <button className="lp-stop-btn" onClick={stopShooting}>Stop ■</button>
+                <button className="lp-confirm-btn" onClick={onConfirm} disabled={photosTaken === 0}>
+                  Confirm
+                </button>
               </div>
-            )}
-            <div className="lp-action-portal">
-              <button
-                className="lp-retake-btn"
-                onClick={() => { stopShooting(); onRetake(); }}
-                disabled={photosTaken === 0}
-              >
-                Retake
-              </button>
             </div>
-            <div className="lp-action-portal">
-              <button className="lp-confirm-btn" onClick={onConfirm} disabled={photosTaken === 0}>
-                Confirm
-              </button>
-            </div>
-          </div>
 
+          </div>
         </div>
       </div>
     </>
