@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import StripLayout from "@/components/selection_page/strip_layout";
+import UploadPhotosComponent from "@/components/camera_page/upload_photos_component";
 
 function SelectionWindow({ title, icon, iconAlt, heading, description, onClick }) {
   return (
@@ -40,19 +41,52 @@ function SelectionWindow({ title, icon, iconAlt, heading, description, onClick }
   );
 }
 
+// phase: "select" | "exiting" | "layout" | "upload" | "exiting-layout"
 export default function SelectionWindowComponents() {
   const router = useRouter();
-  const [phase, setPhase] = useState("select"); // "select" | "exiting" | "layout"
+  const [phase, setPhase] = useState("select");
+  const [mode, setMode] = useState(null); // "upload" | "camera"
+  const [selectedLayout, setSelectedLayout] = useState(null);
 
-  function handleWindowClick() {
+  function handleWindowClick(clickedMode) {
+    setMode(clickedMode);
     setPhase("exiting");
     setTimeout(() => setPhase("layout"), 300);
   }
 
-  // Back from layout → pop back to selection windows
   function handleLayoutBack() {
     setPhase("exiting-layout");
-    setTimeout(() => setPhase("select"), 300);
+    setTimeout(() => {
+      setMode(null);
+      setSelectedLayout(null);
+      setPhase("select");
+    }, 300);
+  }
+
+  function handleLayoutSelect(layout) {
+    setSelectedLayout(layout);
+
+    if (mode === "camera") {
+      // Camera mode — go straight to /camera
+      const params = new URLSearchParams({
+        layout: layout.id,
+        cols: layout.cols,
+        photos: layout.photos,
+      });
+      router.push(`/camera?${params.toString()}`);
+    } else {
+      // Upload mode — show upload component
+      setPhase("exiting-layout");
+      setTimeout(() => setPhase("upload"), 300);
+    }
+  }
+
+  function handleUploadBack() {
+    setPhase("exiting-layout");
+    setTimeout(() => {
+      setSelectedLayout(null);
+      setPhase("layout");
+    }, 300);
   }
 
   return (
@@ -76,7 +110,6 @@ export default function SelectionWindowComponents() {
           flex-direction: column;
           align-items: center;
           gap: clamp(12px, 1.8vw, 24px);
-          /* Allow scroll when strip layout is shown */
           overflow-y: auto;
           overflow-x: hidden;
           scrollbar-width: none;
@@ -308,14 +341,32 @@ export default function SelectionWindowComponents() {
           font-size: clamp(0.7rem, 1.5vw, 1.1rem);
           line-height: 1;
         }
+
+        /* Upload phase wrapper — same pop-in as other phases */
+        .sel-upload-group {
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: clamp(12px, 1.8vw, 24px);
+        }
+
+        .sel-upload-group--visible {
+          animation: selPopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+        }
+
+        .sel-upload-group--exiting {
+          animation: popOut 0.28s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+          pointer-events: none;
+        }
       `}</style>
 
       <div className="sel-outer">
-        {phase !== "layout" ? (
+
+        {/* ── SELECT phase ── */}
+        {(phase === "select" || phase === "exiting") && (
           <div className={`sel-windows-group ${
-            phase === "exiting" || phase === "exiting-layout"
-              ? "sel-windows-group--exiting"
-              : "sel-windows-group--visible"
+            phase === "exiting" ? "sel-windows-group--exiting" : "sel-windows-group--visible"
           }`}>
             <div className="sel-stack">
               <SelectionWindow
@@ -324,7 +375,7 @@ export default function SelectionWindowComponents() {
                 iconAlt="Upload"
                 heading="UPLOAD"
                 description={`Upload Photos directly to\nOmoideCam and get straight\ninto making your memory\nstrip!`}
-                onClick={handleWindowClick}
+                onClick={() => handleWindowClick("upload")}
               />
               <SelectionWindow
                 title="camera.exe"
@@ -332,7 +383,7 @@ export default function SelectionWindowComponents() {
                 iconAlt="Take Photos"
                 heading={`Take\nPhotos`}
                 description={`Take Photos in real time, set\na timer countdown, ready to\nstrike your pose and get\nsnapping!`}
-                onClick={handleWindowClick}
+                onClick={() => handleWindowClick("camera")}
               />
             </div>
 
@@ -343,19 +394,32 @@ export default function SelectionWindowComponents() {
               </button>
             </div>
           </div>
-        ) : (
-          <StripLayout
-            onSelect={(layout) => {
-              const params = new URLSearchParams({
-                layout: layout.id,
-                cols: layout.cols,
-                photos: layout.photos,
-              });
-              router.push(`/camera?${params.toString()}`);
-            }}
-            onBack={handleLayoutBack}
-          />
         )}
+
+        {/* ── LAYOUT picker phase ── */}
+        {(phase === "layout" || (phase === "exiting-layout" && selectedLayout === null)) && (
+          <div className={`sel-windows-group ${
+            phase === "exiting-layout" ? "sel-windows-group--exiting" : "sel-windows-group--visible"
+          }`}>
+            <StripLayout
+              onSelect={handleLayoutSelect}
+              onBack={handleLayoutBack}
+            />
+          </div>
+        )}
+
+        {/* ── UPLOAD phase (upload mode only, after layout chosen) ── */}
+        {(phase === "upload" || (phase === "exiting-layout" && selectedLayout !== null)) && (
+          <div className={`sel-upload-group ${
+            phase === "exiting-layout" ? "sel-upload-group--exiting" : "sel-upload-group--visible"
+          }`}>
+            <UploadPhotosComponent
+              layout={selectedLayout}
+              onBack={handleUploadBack}
+            />
+          </div>
+        )}
+
       </div>
     </>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import LivePhotoComponents from "@/components/camera_page/live_photo_components";
 
@@ -37,12 +37,13 @@ function generateDecorations() {
 
 function CameraPageInner() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [decorations, setDecorations] = useState([]);
   const [photos, setPhotos] = useState([]);
 
   // Parse layout from URL params
-  const layoutId    = searchParams.get("layout") || "2x6-4";
-  const layoutCols  = parseInt(searchParams.get("cols") || "1");
+  const layoutId     = searchParams.get("layout") || "2x6-4";
+  const layoutCols   = parseInt(searchParams.get("cols") || "1");
   const layoutPhotos = parseInt(searchParams.get("photos") || "4");
 
   const layout = { id: layoutId, cols: layoutCols, photos: layoutPhotos };
@@ -63,8 +64,13 @@ function CameraPageInner() {
   }
 
   function handleConfirm() {
-    // TODO: navigate to editor/download page
-    console.log("Confirmed photos:", photos);
+    sessionStorage.setItem("omoidecam_photos", JSON.stringify(photos));
+    const params = new URLSearchParams({
+      layout: layout.id,
+      cols:   String(layout.cols),
+      photos: String(layout.photos),
+    });
+    router.push(`/customize?${params.toString()}`);
   }
 
   return (

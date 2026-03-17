@@ -224,7 +224,7 @@ export default function StripLayout({ onSelect, onBack }) {
         .strip-photos-grid {
           display: grid;
           gap: clamp(4px, 0.6vw, 7px);
-          background: #e0e4f0;
+          background: #ffffff;
           margin: 0 clamp(4px, 0.6vw, 9px);
           overflow: hidden;
         }

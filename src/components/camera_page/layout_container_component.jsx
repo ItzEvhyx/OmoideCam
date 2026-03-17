@@ -98,7 +98,7 @@ export default function LayoutContainerComponent({ layout, photos }) {
         .lc-strip-grid {
           display: grid;
           gap: clamp(3px, 0.5vw, 6px);
-          background: #e0e4f0;
+          background: #ffffff;
           margin: 0 clamp(4px, 0.6vw, 8px);
         }
 

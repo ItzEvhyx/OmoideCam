@@ -405,7 +405,7 @@ export default function CameraWindowComponents({ layout, photos, onPhotoTaken, o
         .cw-strip-grid {
           display: grid;
           gap: clamp(1px, 0.25vw, 3px);
-          background: #e0e4f0;
+          background: #ffffff;
           margin: 0 clamp(2px, 0.35vw, 4px);
         }
 
