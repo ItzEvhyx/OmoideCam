@@ -3,6 +3,11 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 
 // ─── Filter catalogue ─────────────────────────────────────────────────────────
+// type "head_top"     → bunny: normal size, bottom anchored at hairline
+// type "head_top_cat" → cat ears: sits ON TOP of head hair, anchored higher
+// type "head_top_big" → cowboy/grad/pirate: larger scale, bottom at hairline
+// type "dog_head"     → dog ears: placed on top of head (above eye line)
+// type "ear_right"    → sunflower: right ear
 const FILTERS = [
   { id: "none",      label: "None",   src: null,                                      type: "none"         },
   { id: "bunny",     label: "Bunny",  src: "/assets/cosmetics/bunny_ears_filter.png", type: "head_top"     },
@@ -14,8 +19,9 @@ const FILTERS = [
   { id: "sunflower", label: "Flower", src: "/assets/cosmetics/pixel_sunflower.png",   type: "ear_right"    },
 ];
 
-const FILTERS_PER_PAGE = 4;
+const FILTERS_PER_PAGE = 4; // how many filter slots visible at once
 
+// ─── EMA landmark smoother ────────────────────────────────────────────────────
 function smoothLandmarks(prev, next, alpha = 0.4) {
   if (!prev) return next;
   return next.map((lm, i) => ({
@@ -26,6 +32,7 @@ function smoothLandmarks(prev, next, alpha = 0.4) {
 }
 
 export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRetake, onConfirm }) {
+  // ── Refs ───────────────────────────────────────────────────────────────────
   const videoRef          = useRef(null);
   const canvasRef         = useRef(null);
   const overlayRef        = useRef(null);
@@ -39,6 +46,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   photosRef.current       = photos;
   const timerSecsRef      = useRef(3);
 
+  // ── State ──────────────────────────────────────────────────────────────────
   const [cameraReady,   setCameraReady]   = useState(false);
   const [cameraError,   setCameraError]   = useState(null);
   const [activeFilter,  setActiveFilter]  = useState("none");
@@ -54,19 +62,21 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
   timerSecsRef.current = timerSecs;
 
-  const totalPhotos   = layout.photos;
-  const photosTaken   = photos.length;
-  const allDone       = photosTaken >= totalPhotos;
-  const cols          = layout.cols;
-  const slots         = Array.from({ length: totalPhotos }, (_, i) => photos[i] || null);
+  const totalPhotos  = layout.photos;
+  const photosTaken  = photos.length;
+  const allDone      = photosTaken >= totalPhotos;
+  const cols         = layout.cols;
+  const slots        = Array.from({ length: totalPhotos }, (_, i) => photos[i] || null);
   const TIMER_OPTIONS = [3, 5, 7, 10];
 
-  const totalPages     = Math.ceil(FILTERS.length / FILTERS_PER_PAGE);
+  // Pagination
+  const totalPages    = Math.ceil(FILTERS.length / FILTERS_PER_PAGE);
   const visibleFilters = FILTERS.slice(
     filterPage * FILTERS_PER_PAGE,
     filterPage * FILTERS_PER_PAGE + FILTERS_PER_PAGE
   );
 
+  // ── Preload filter images ──────────────────────────────────────────────────
   useEffect(() => {
     FILTERS.forEach(f => {
       if (f.src && !filterImgRef.current[f.id]) {
@@ -77,6 +87,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     });
   }, []);
 
+  // ── Camera ─────────────────────────────────────────────────────────────────
   useEffect(() => {
     async function startCamera() {
       try {
@@ -104,6 +115,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     };
   }, []);
 
+  // ── Load MediaPipe FaceLandmarker ──────────────────────────────────────────
   useEffect(() => {
     if (mpReady || mpLoading) return;
     setMpLoading(true);
@@ -133,6 +145,12 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     loadMP();
   }, [mpReady, mpLoading]);
 
+  // ── Filter rendering ───────────────────────────────────────────────────────
+  // KEY FIX: The video is CSS-flipped (scaleX(-1)) but the canvas is NOT flipped.
+  // MediaPipe landmarks are in video-native space (unflipped).
+  // To match the mirrored display we must mirror landmark X:  mirroredX = W - (lm.x * W)
+  // Then we draw WITHOUT ctx.scale(-1,1) — the image is already in display space.
+
   function renderFilter(ctx, lm, W, H, filterId) {
     const filterDef = FILTERS.find(f => f.id === filterId);
     if (!filterDef?.src) return;
@@ -140,11 +158,13 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     const img = filterImgRef.current[filterId];
     if (!img?.complete || img.naturalWidth === 0) return;
 
+    // Mirror a landmark into display (CSS-flipped) space
     const mp = (i) => ({
-      x: W - lm[i].x * W,
+      x: W - lm[i].x * W,   // ← mirror X to match CSS scaleX(-1)
       y: lm[i].y * H,
     });
 
+    // ── Stable face outline (36 pts) for width/height ──
     const outlineIdxs = [
       10,338,297,332,284,251,389,356,454,323,361,288,
       397,365,379,378,400,377,152,148,176,149,150,136,
@@ -161,64 +181,96 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     const faceH      = faceBottom - faceTop;
     const faceCx     = (faceLeft + faceRight) / 2;
 
-    const eyeR = mp(33);
-    const eyeL = mp(263);
+    // Head tilt: use mirrored eye corners
+    // In mirrored space, lm[33] is right eye outer, lm[263] is left eye outer
+    const eyeR = mp(33);   // right outer in display
+    const eyeL = mp(263);  // left outer in display
     const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-    const foreheadY  = Math.min(mp(10).y, mp(151).y, mp(9).y);
+    // Forehead / skull-top anchor
+    // lm 10 = top of forehead, lm 151 = upper forehead, lm 9 = mid-forehead
+    // Math.min gives the smallest Y = highest point on screen (canvas Y=0 is top)
+    const foreheadY = Math.min(mp(10).y, mp(151).y, mp(9).y);
+
+    // Eye-centre Y — used to sanity-check we're above the eyes
     const eyeCentreY = (mp(33).y + mp(263).y) / 2;
 
     ctx.save();
 
+    // drawImg: call after ctx.translate + ctx.rotate.
+    // Flips Y so image is right-side-up after the X-mirror coordinate change.
     const drawImg = (image, w, h) => {
       ctx.scale(1, -1);
       ctx.drawImage(image, -w / 2, -h / 2, w, h);
     };
 
     if (filterDef.type === "head_top") {
+      // ── Bunny ears: normal size, image bottom sits at hairline ──
       const ar   = img.naturalWidth / img.naturalHeight || 1;
       const imgW = faceW * 1.65;
       const imgH = imgW / ar;
-      const cy   = foreheadY + imgH * 0.08 - imgH / 2;
+      // Image bottom = foreheadY + small overlap into hair
+      const cy = foreheadY + imgH * 0.08 - imgH / 2;
+
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
+
     } else if (filterDef.type === "head_top_cat") {
+      // ── Cat ears: sit clearly above/on top of the head ──
       const ar   = img.naturalWidth / img.naturalHeight || 1;
       const imgW = faceW * 1.6;
       const imgH = imgW / ar;
-      const cy   = foreheadY - imgH * 0.30;
+      // Push centre well above foreheadY so ear tips clear the skull top
+      const cy = foreheadY - imgH * 0.30;
+
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
+
     } else if (filterDef.type === "head_top_big") {
-      const ar    = img.naturalWidth / img.naturalHeight || 1;
+      // ── Cowboy / Grad / Pirate: bigger scale, image bottom at hairline ──
+      const ar   = img.naturalWidth / img.naturalHeight || 1;
+      // Scale: grad cap needs to be biggest, cowboy/pirate slightly smaller
       const scale = filterId === "grad"   ? 2.2
                   : filterId === "cowboy" ? 2.0
-                  : 2.4;
-      const imgW  = faceW * scale;
-      const imgH  = imgW / ar;
-      const nudge = filterId === "grad"   ? imgH * 0.20
-                  : filterId === "cowboy" ? imgH * 0.22
-                  : imgH * 0.15;
-      const cy    = foreheadY + nudge - imgH / 2;
+                  : 2.4; // pirate — bigger
+      const imgW = faceW * scale;
+      const imgH = imgW / ar;
+
+      // Per-hat vertical nudge so brim/base lands correctly at hairline
+      const nudge = filterId === "grad"   ? imgH * 0.20   // tassel overhangs → sit lower
+                  : filterId === "cowboy" ? imgH * 0.22   // wide brim → overlap more
+                  : imgH * 0.15;                          // pirate hat
+
+      const cy = foreheadY + nudge - imgH / 2;
+
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
+
     } else if (filterDef.type === "dog_head") {
-      const ar           = img.naturalWidth / img.naturalHeight || 1;
-      const imgW         = faceW * 2.6;
-      const imgH         = imgW / ar;
-      const bottomAnchor = eyeCentreY + faceH * 0.55;
-      const cy           = bottomAnchor - imgH / 2;
+      // ── Dog ears: big, centred on upper face/forehead area ──
+      const ar   = img.naturalWidth / img.naturalHeight || 1;
+      const imgW = faceW * 2.6;   // much bigger
+      const imgH = imgW / ar;
+
+      // Image bottom = eyeCentreY + 30% of faceH → pulls image DOWN so ears
+      // sit around the top of the head rather than floating above it
+      const bottomAnchor = eyeCentreY + faceH * 0.30;
+      const cy = bottomAnchor - imgH / 2;
+
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
+
     } else if (filterDef.type === "ear_right") {
+      // ── Sunflower: right ear (landmark 234 = right ear tragus) ──
       const earPt = mp(234);
       const ar    = img.naturalWidth / img.naturalHeight || 1;
       const imgW  = faceW * 0.52;
       const imgH  = imgW / ar;
+
       ctx.translate(earPt.x, earPt.y);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
@@ -227,6 +279,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     ctx.restore();
   }
 
+  // ── Main render loop ───────────────────────────────────────────────────────
   const drawLoop = useCallback(() => {
     if (!cameraReady || !videoRef.current || !overlayRef.current) return;
 
@@ -266,6 +319,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [drawLoop, cameraReady]);
 
+  // ── Photo capture ──────────────────────────────────────────────────────────
   const takePhoto = useCallback(() => {
     if (!videoRef.current || !canvasRef.current) return;
     const video  = videoRef.current;
@@ -274,12 +328,14 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     canvas.height = video.videoHeight || 480;
     const ctx = canvas.getContext("2d");
 
+    // Draw mirrored video frame
     ctx.save();
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     ctx.restore();
 
+    // Composite filter overlay (already in display/mirrored space)
     if (activeFilter !== "none" && overlayRef.current) {
       ctx.drawImage(overlayRef.current, 0, 0, canvas.width, canvas.height);
     }
@@ -297,6 +353,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     onPhotoTaken(dataUrl);
   }, [onPhotoTaken, activeFilter, totalPhotos]);
 
+  // ── Countdown / shooting ───────────────────────────────────────────────────
   const runShot = useCallback((count) => {
     if (count > 0) {
       setCountdown(count);
@@ -334,6 +391,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
   useEffect(() => { if (allDone && shooting) stopShooting(); });
 
+  // ── JSX ───────────────────────────────────────────────────────────────────
   return (
     <>
       <style>{`
@@ -399,6 +457,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           flex: 1;
           min-width: 0;
         }
+        /* Filter slot: big on mobile, scales on desktop */
         .lp-filter-slot {
           flex: 1;
           min-width: 0;
@@ -432,6 +491,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           object-fit: contain; pointer-events: none; display: block;
         }
 
+        /* Nav arrows — square, match slot height via aspect-ratio */
         .lp-strip-nav {
           aspect-ratio: 1;
           width: clamp(38px, 8vw, 56px);
@@ -514,7 +574,9 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         @keyframes lpBlink { 0%,100%{opacity:1} 50%{opacity:0.35} }
 
         /* ═══════════════════════════════════════════════
-           MAIN ROW
+           MAIN ROW — camera + layout strip
+           Desktop: side by side
+           Mobile:  camera full width, strip below as horizontal scroll
         ═══════════════════════════════════════════════ */
         .lp-main {
           display: flex;
@@ -523,11 +585,12 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           align-items: flex-start;
         }
 
-        /* ── Viewport: 16/9 on desktop (shorter height than 4/3) ── */
+        /* ── Viewport ── */
         .lp-viewport {
           position: relative;
           flex: 1;
-          aspect-ratio: 16 / 9;
+          /* Taller on mobile — use 4:3 always, less squished than 16:9 */
+          aspect-ratio: 4 / 3;
           background: #c8d0f0;
           border-radius: 8px;
           overflow: hidden;
@@ -579,7 +642,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         @keyframes lpFlashFade { 0%{opacity:1} 100%{opacity:0} }
         .lp-canvas { display: none; }
 
-        /* ── Layout strip panel ── */
+        /* ── Layout strip panel — desktop: right column, mobile: bottom row ── */
         .lp-layout-panel {
           width: clamp(110px, 14vw, 200px);
           display: flex; flex-direction: column;
@@ -679,10 +742,11 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         @media (max-width: 600px) {
           .lp-window { max-width: 100%; border-radius: 10px; }
 
+          /* Camera fills full width, taller aspect ratio */
           .lp-main { flex-direction: column; gap: 10px; }
-          /* Keep 16/9 to match the camera feed — prevents filter distortion on mobile */
-          .lp-viewport { aspect-ratio: 16 / 9; width: 100%; }
+          .lp-viewport { aspect-ratio: 3 / 4; width: 100%; }
 
+          /* Layout strip becomes a compact horizontal row below the camera */
           .lp-layout-panel {
             width: 100%;
             flex-direction: row;
@@ -692,9 +756,9 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           .lp-layout-title { writing-mode: horizontal-tb; font-size: 0.38rem; flex-shrink: 0; }
           .lp-strip {
             flex: 1;
-            flex-direction: row;
+            flex-direction: row;       /* slots flow left→right */
           }
-          .lp-strip-top { width: clamp(3px, 0.8vw, 6px); height: auto; }
+          .lp-strip-top { width: clamp(3px, 0.8vw, 6px); height: auto; } /* left border */
           .lp-strip-grid {
             grid-template-columns: repeat(${totalPhotos}, 1fr) !important;
             grid-template-rows: 1fr;
@@ -706,12 +770,15 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           .lp-dots { flex-direction: row; gap: 5px; flex-shrink: 0; }
           .lp-dot { width: 7px; height: 7px; }
 
+          /* Filter slots bigger on mobile — 4 visible, larger tap targets */
           .lp-filter-slot { min-width: clamp(52px, 18vw, 72px); }
           .lp-strip-nav { width: clamp(44px, 12vw, 60px); }
 
+          /* Bigger text throughout on mobile */
           .lp-counter { font-size: 0.48rem; }
           .lp-timer-btn { font-size: 0.44rem; }
 
+          /* Buttons full-width row, bigger tap area */
           .lp-actions { gap: 10px; }
           .lp-snap-btn,.lp-stop-btn,.lp-retake-btn,.lp-confirm-btn {
             font-size: 0.55rem;
@@ -719,6 +786,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           }
         }
 
+        /* Very small screens */
         @media (max-width: 380px) {
           .lp-filter-slot { min-width: clamp(44px, 20vw, 58px); }
           .lp-strip-nav { width: clamp(38px, 13vw, 50px); }
@@ -739,6 +807,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
           {/* ── Filter strip with pagination ── */}
           <div className="lp-filter-strip-row">
+            {/* Prev arrow */}
             <button
               className="lp-strip-nav"
               onClick={() => setFilterPage(p => Math.max(0, p - 1))}
@@ -764,6 +833,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
               ))}
             </div>
 
+            {/* Next arrow */}
             <button
               className="lp-strip-nav"
               onClick={() => setFilterPage(p => Math.min(totalPages - 1, p + 1))}
@@ -772,6 +842,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
               ❯
             </button>
 
+            {/* Page dots */}
             <div className="lp-strip-dots">
               {Array.from({ length: totalPages }).map((_, i) => (
                 <div
@@ -830,6 +901,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                     autoPlay playsInline muted
                     style={{ display: cameraReady ? "block" : "none" }}
                   />
+                  {/* Overlay canvas — NOT CSS-flipped, mirror is handled per-landmark in JS */}
                   <canvas ref={overlayRef} className="lp-overlay" />
                 </>
               )}
