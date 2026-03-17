@@ -680,8 +680,8 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           .lp-window { max-width: 100%; border-radius: 10px; }
 
           .lp-main { flex-direction: column; gap: 10px; }
-          /* 4/3 on mobile — compact but not overly squished */
-          .lp-viewport { aspect-ratio: 4 / 3; width: 100%; }
+          /* Keep 16/9 to match the camera feed — prevents filter distortion on mobile */
+          .lp-viewport { aspect-ratio: 16 / 9; width: 100%; }
 
           .lp-layout-panel {
             width: 100%;
