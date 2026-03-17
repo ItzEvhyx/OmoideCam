@@ -69,11 +69,12 @@ export default function CameraWindowComponents({ layout, photos, onPhotoTaken, o
     setFlash(true);
     setTimeout(() => setFlash(false), 280);
 
-    // Play first 2s of shutter SFX
+    // Play shutter SFX — 1s on last photo, 2s otherwise
+    const isLastPhoto = photosRef.current.length + 1 >= totalPhotos;
     const sfx = new Audio("/assets/audio/camera_sfx.mp3");
     sfx.currentTime = 0;
     sfx.play().catch(() => {});
-    setTimeout(() => { sfx.pause(); sfx.currentTime = 0; }, 2000);
+    setTimeout(() => { sfx.pause(); sfx.currentTime = 0; }, isLastPhoto ? 1000 : 2000);
 
     onPhotoTaken(dataUrl);
   }, [onPhotoTaken]);

@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
-import CameraWindowComponents from "@/components/camera_page/camera_window_components";
+import LivePhotoComponents from "@/components/camera_page/live_photo_components";
 
 const SPARKLE_SIZES = [60, 75, 90, 107, 85, 70, 95, 80];
 const CLOUD_SIZES   = [180, 220, 260, 290, 320, 359, 200, 240];
@@ -180,13 +180,13 @@ function CameraPageInner() {
         </div>
 
         <div className="cam-content-layer">
-          <CameraWindowComponents
-              layout={layout}
-              photos={photos}
-              onPhotoTaken={handlePhotoTaken}
-              onRetake={handleRetake}
-              onConfirm={handleConfirm}
-            />
+          <LivePhotoComponents
+            layout={layout}
+            photos={photos}
+            onPhotoTaken={handlePhotoTaken}
+            onRetake={handleRetake}
+            onConfirm={handleConfirm}
+          />
         </div>
       </main>
     </>
