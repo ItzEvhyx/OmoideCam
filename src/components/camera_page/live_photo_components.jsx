@@ -3,11 +3,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 
 // ─── Filter catalogue ─────────────────────────────────────────────────────────
-// type "head_top"     → bunny: normal size, bottom anchored at hairline
-// type "head_top_cat" → cat ears: sits ON TOP of head hair, anchored higher
-// type "head_top_big" → cowboy/grad/pirate: larger scale, bottom at hairline
-// type "dog_head"     → dog ears: placed on top of head (above eye line)
-// type "ear_right"    → sunflower: right ear
 const FILTERS = [
   { id: "none",      label: "None",   src: null,                                      type: "none"         },
   { id: "bunny",     label: "Bunny",  src: "/assets/cosmetics/bunny_ears_filter.png", type: "head_top"     },
@@ -19,9 +14,8 @@ const FILTERS = [
   { id: "sunflower", label: "Flower", src: "/assets/cosmetics/pixel_sunflower.png",   type: "ear_right"    },
 ];
 
-const FILTERS_PER_PAGE = 4; // how many filter slots visible at once
+const FILTERS_PER_PAGE = 4;
 
-// ─── EMA landmark smoother ────────────────────────────────────────────────────
 function smoothLandmarks(prev, next, alpha = 0.4) {
   if (!prev) return next;
   return next.map((lm, i) => ({
@@ -32,7 +26,6 @@ function smoothLandmarks(prev, next, alpha = 0.4) {
 }
 
 export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRetake, onConfirm }) {
-  // ── Refs ───────────────────────────────────────────────────────────────────
   const videoRef          = useRef(null);
   const canvasRef         = useRef(null);
   const overlayRef        = useRef(null);
@@ -46,7 +39,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   photosRef.current       = photos;
   const timerSecsRef      = useRef(3);
 
-  // ── State ──────────────────────────────────────────────────────────────────
   const [cameraReady,   setCameraReady]   = useState(false);
   const [cameraError,   setCameraError]   = useState(null);
   const [activeFilter,  setActiveFilter]  = useState("none");
@@ -62,21 +54,19 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
   timerSecsRef.current = timerSecs;
 
-  const totalPhotos  = layout.photos;
-  const photosTaken  = photos.length;
-  const allDone      = photosTaken >= totalPhotos;
-  const cols         = layout.cols;
-  const slots        = Array.from({ length: totalPhotos }, (_, i) => photos[i] || null);
+  const totalPhotos   = layout.photos;
+  const photosTaken   = photos.length;
+  const allDone       = photosTaken >= totalPhotos;
+  const cols          = layout.cols;
+  const slots         = Array.from({ length: totalPhotos }, (_, i) => photos[i] || null);
   const TIMER_OPTIONS = [3, 5, 7, 10];
 
-  // Pagination
-  const totalPages    = Math.ceil(FILTERS.length / FILTERS_PER_PAGE);
+  const totalPages     = Math.ceil(FILTERS.length / FILTERS_PER_PAGE);
   const visibleFilters = FILTERS.slice(
     filterPage * FILTERS_PER_PAGE,
     filterPage * FILTERS_PER_PAGE + FILTERS_PER_PAGE
   );
 
-  // ── Preload filter images ──────────────────────────────────────────────────
   useEffect(() => {
     FILTERS.forEach(f => {
       if (f.src && !filterImgRef.current[f.id]) {
@@ -87,7 +77,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     });
   }, []);
 
-  // ── Camera ─────────────────────────────────────────────────────────────────
   useEffect(() => {
     async function startCamera() {
       try {
@@ -115,7 +104,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     };
   }, []);
 
-  // ── Load MediaPipe FaceLandmarker ──────────────────────────────────────────
   useEffect(() => {
     if (mpReady || mpLoading) return;
     setMpLoading(true);
@@ -145,12 +133,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     loadMP();
   }, [mpReady, mpLoading]);
 
-  // ── Filter rendering ───────────────────────────────────────────────────────
-  // KEY FIX: The video is CSS-flipped (scaleX(-1)) but the canvas is NOT flipped.
-  // MediaPipe landmarks are in video-native space (unflipped).
-  // To match the mirrored display we must mirror landmark X:  mirroredX = W - (lm.x * W)
-  // Then we draw WITHOUT ctx.scale(-1,1) — the image is already in display space.
-
   function renderFilter(ctx, lm, W, H, filterId) {
     const filterDef = FILTERS.find(f => f.id === filterId);
     if (!filterDef?.src) return;
@@ -158,13 +140,11 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     const img = filterImgRef.current[filterId];
     if (!img?.complete || img.naturalWidth === 0) return;
 
-    // Mirror a landmark into display (CSS-flipped) space
     const mp = (i) => ({
-      x: W - lm[i].x * W,   // ← mirror X to match CSS scaleX(-1)
+      x: W - lm[i].x * W,
       y: lm[i].y * H,
     });
 
-    // ── Stable face outline (36 pts) for width/height ──
     const outlineIdxs = [
       10,338,297,332,284,251,389,356,454,323,361,288,
       397,365,379,378,400,377,152,148,176,149,150,136,
@@ -181,96 +161,64 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     const faceH      = faceBottom - faceTop;
     const faceCx     = (faceLeft + faceRight) / 2;
 
-    // Head tilt: use mirrored eye corners
-    // In mirrored space, lm[33] is right eye outer, lm[263] is left eye outer
-    const eyeR = mp(33);   // right outer in display
-    const eyeL = mp(263);  // left outer in display
+    const eyeR = mp(33);
+    const eyeL = mp(263);
     const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
 
-    // Forehead / skull-top anchor
-    // lm 10 = top of forehead, lm 151 = upper forehead, lm 9 = mid-forehead
-    // Math.min gives the smallest Y = highest point on screen (canvas Y=0 is top)
-    const foreheadY = Math.min(mp(10).y, mp(151).y, mp(9).y);
-
-    // Eye-centre Y — used to sanity-check we're above the eyes
+    const foreheadY  = Math.min(mp(10).y, mp(151).y, mp(9).y);
     const eyeCentreY = (mp(33).y + mp(263).y) / 2;
 
     ctx.save();
 
-    // drawImg: call after ctx.translate + ctx.rotate.
-    // Flips Y so image is right-side-up after the X-mirror coordinate change.
     const drawImg = (image, w, h) => {
       ctx.scale(1, -1);
       ctx.drawImage(image, -w / 2, -h / 2, w, h);
     };
 
     if (filterDef.type === "head_top") {
-      // ── Bunny ears: normal size, image bottom sits at hairline ──
       const ar   = img.naturalWidth / img.naturalHeight || 1;
       const imgW = faceW * 1.65;
       const imgH = imgW / ar;
-      // Image bottom = foreheadY + small overlap into hair
-      const cy = foreheadY + imgH * 0.08 - imgH / 2;
-
+      const cy   = foreheadY + imgH * 0.08 - imgH / 2;
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
-
     } else if (filterDef.type === "head_top_cat") {
-      // ── Cat ears: sit clearly above/on top of the head ──
       const ar   = img.naturalWidth / img.naturalHeight || 1;
       const imgW = faceW * 1.6;
       const imgH = imgW / ar;
-      // Push centre well above foreheadY so ear tips clear the skull top
-      const cy = foreheadY - imgH * 0.30;
-
+      const cy   = foreheadY - imgH * 0.30;
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
-
     } else if (filterDef.type === "head_top_big") {
-      // ── Cowboy / Grad / Pirate: bigger scale, image bottom at hairline ──
-      const ar   = img.naturalWidth / img.naturalHeight || 1;
-      // Scale: grad cap needs to be biggest, cowboy/pirate slightly smaller
+      const ar    = img.naturalWidth / img.naturalHeight || 1;
       const scale = filterId === "grad"   ? 2.2
                   : filterId === "cowboy" ? 2.0
-                  : 2.4; // pirate — bigger
-      const imgW = faceW * scale;
-      const imgH = imgW / ar;
-
-      // Per-hat vertical nudge so brim/base lands correctly at hairline
-      const nudge = filterId === "grad"   ? imgH * 0.20   // tassel overhangs → sit lower
-                  : filterId === "cowboy" ? imgH * 0.22   // wide brim → overlap more
-                  : imgH * 0.15;                          // pirate hat
-
-      const cy = foreheadY + nudge - imgH / 2;
-
+                  : 2.4;
+      const imgW  = faceW * scale;
+      const imgH  = imgW / ar;
+      const nudge = filterId === "grad"   ? imgH * 0.20
+                  : filterId === "cowboy" ? imgH * 0.22
+                  : imgH * 0.15;
+      const cy    = foreheadY + nudge - imgH / 2;
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
-
     } else if (filterDef.type === "dog_head") {
-      // ── Dog ears: big, centred on upper face/forehead area ──
-      const ar   = img.naturalWidth / img.naturalHeight || 1;
-      const imgW = faceW * 2.6;   // much bigger
-      const imgH = imgW / ar;
-
-      // Image bottom = eyeCentreY + 30% of faceH → pulls image DOWN so ears
-      // sit around the top of the head rather than floating above it
-      const bottomAnchor = eyeCentreY + faceH * 0.30;
-      const cy = bottomAnchor - imgH / 2;
-
+      const ar           = img.naturalWidth / img.naturalHeight || 1;
+      const imgW         = faceW * 2.6;
+      const imgH         = imgW / ar;
+      const bottomAnchor = eyeCentreY + faceH * 0.55;
+      const cy           = bottomAnchor - imgH / 2;
       ctx.translate(faceCx, cy);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
-
     } else if (filterDef.type === "ear_right") {
-      // ── Sunflower: right ear (landmark 234 = right ear tragus) ──
       const earPt = mp(234);
       const ar    = img.naturalWidth / img.naturalHeight || 1;
       const imgW  = faceW * 0.52;
       const imgH  = imgW / ar;
-
       ctx.translate(earPt.x, earPt.y);
       ctx.rotate(angle);
       drawImg(img, imgW, imgH);
@@ -279,7 +227,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     ctx.restore();
   }
 
-  // ── Main render loop ───────────────────────────────────────────────────────
   const drawLoop = useCallback(() => {
     if (!cameraReady || !videoRef.current || !overlayRef.current) return;
 
@@ -319,7 +266,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [drawLoop, cameraReady]);
 
-  // ── Photo capture ──────────────────────────────────────────────────────────
   const takePhoto = useCallback(() => {
     if (!videoRef.current || !canvasRef.current) return;
     const video  = videoRef.current;
@@ -328,14 +274,12 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     canvas.height = video.videoHeight || 480;
     const ctx = canvas.getContext("2d");
 
-    // Draw mirrored video frame
     ctx.save();
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     ctx.restore();
 
-    // Composite filter overlay (already in display/mirrored space)
     if (activeFilter !== "none" && overlayRef.current) {
       ctx.drawImage(overlayRef.current, 0, 0, canvas.width, canvas.height);
     }
@@ -353,7 +297,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     onPhotoTaken(dataUrl);
   }, [onPhotoTaken, activeFilter, totalPhotos]);
 
-  // ── Countdown / shooting ───────────────────────────────────────────────────
   const runShot = useCallback((count) => {
     if (count > 0) {
       setCountdown(count);
@@ -391,19 +334,21 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
   useEffect(() => { if (allDone && shooting) stopShooting(); });
 
-  // ── JSX ───────────────────────────────────────────────────────────────────
   return (
     <>
       <style>{`
+        /* ═══════════════════════════════════════════════
+           WINDOW SHELL
+        ═══════════════════════════════════════════════ */
         .lp-window {
           background: #cdd6f0;
           border-radius: 14px;
           border: 3px solid #8198ed;
-          box-shadow: 5px 8px 0px rgba(100, 120, 190, 0.25);
+          box-shadow: 5px 8px 0px rgba(100,120,190,0.25);
           font-family: 'Press Start 2P', monospace;
           overflow: visible;
           width: 100%;
-          max-width: clamp(480px, 78vw, 860px);
+          max-width: clamp(340px, 96vw, 900px);
           display: flex;
           flex-direction: column;
         }
@@ -414,48 +359,62 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           border-bottom: 2.5px solid #8198ed; flex-shrink: 0;
           border-radius: 11px 11px 0 0;
         }
-        .lp-titlebar-title { font-size: clamp(0.45rem, 1.5vw, 0.85rem); color: #fff; letter-spacing: 1px; }
+        .lp-titlebar-title {
+          font-size: clamp(0.5rem, 3vw, 0.85rem);
+          color: #fff; letter-spacing: 1px;
+        }
         .lp-titlebar-buttons { display: flex; gap: 4px; }
         .lp-btn-win {
-          width: clamp(18px, 2.2vw, 28px); height: clamp(18px, 2.2vw, 28px);
+          width: clamp(20px, 5vw, 28px); height: clamp(20px, 5vw, 28px);
           background: #d4dcf7; border: 2px solid #9aaae0; color: #8198ed;
-          font-size: clamp(0.25rem, 0.55vw, 0.45rem); cursor: default;
+          font-size: clamp(0.28rem, 1.5vw, 0.45rem); cursor: default;
           display: flex; align-items: center; justify-content: center;
           border-radius: 4px; font-family: 'Press Start 2P', monospace;
           padding: 0; flex-shrink: 0;
         }
+
+        /* ═══════════════════════════════════════════════
+           BODY
+        ═══════════════════════════════════════════════ */
         .lp-body {
           background: #EFEFFF;
-          padding: clamp(5px, 0.8vw, 9px);
+          padding: clamp(7px, 2vw, 12px);
           display: flex; flex-direction: column;
-          gap: clamp(4px, 0.6vw, 7px);
+          gap: clamp(6px, 1.8vw, 10px);
           border-radius: 0 0 11px 11px;
         }
 
-        /* ── Filter strip ── */
+        /* ═══════════════════════════════════════════════
+           FILTER STRIP
+        ═══════════════════════════════════════════════ */
         .lp-filter-strip-row {
           display: flex; flex-direction: row;
-          align-items: center; gap: clamp(5px, 0.8vw, 10px);
+          align-items: center;
+          gap: clamp(5px, 1.5vw, 10px);
         }
         .lp-filter-slots {
           display: flex; flex-direction: row;
-          gap: clamp(5px, 0.8vw, 10px);
+          gap: clamp(5px, 1.5vw, 10px);
           align-items: center;
+          flex: 1;
+          min-width: 0;
         }
         .lp-filter-slot {
-          width: clamp(44px, 6.5vw, 80px);
-          height: clamp(44px, 6.5vw, 80px);
+          flex: 1;
+          min-width: 0;
+          aspect-ratio: 1;
+          max-width: 90px;
           border: 2.5px solid #8198ed;
-          border-radius: 6px;
+          border-radius: 8px;
           background: #e8ecfa;
           cursor: pointer;
           display: flex; align-items: center; justify-content: center;
           overflow: hidden;
           transition: border-color 0.15s, background 0.15s, transform 0.12s, box-shadow 0.12s;
-          flex-shrink: 0;
           padding: 0;
+          -webkit-tap-highlight-color: transparent;
         }
-        .lp-filter-slot:hover {
+        .lp-filter-slot:hover, .lp-filter-slot:active {
           background: #d4dcf7; border-color: #5b6fbc;
           transform: translateY(-2px);
         }
@@ -465,132 +424,151 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         }
         .lp-filter-slot--none {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.55rem, 1.4vw, 0.9rem);
+          font-size: clamp(0.7rem, 3vw, 1rem);
           color: #8198ed;
         }
         .lp-filter-slot img {
-          width: 86%; height: 86%;
+          width: 82%; height: 82%;
           object-fit: contain; pointer-events: none; display: block;
         }
 
-        /* Nav arrows */
         .lp-strip-nav {
-          width: clamp(26px, 3.2vw, 40px);
-          height: clamp(44px, 6.5vw, 80px);
+          aspect-ratio: 1;
+          width: clamp(38px, 8vw, 56px);
+          flex-shrink: 0;
           background: #d4dcf7;
           border: 2.5px solid #8198ed;
-          border-radius: 6px;
+          border-radius: 8px;
           display: flex; align-items: center; justify-content: center;
           cursor: pointer;
-          flex-shrink: 0;
           transition: background 0.12s, transform 0.1s;
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.5rem, 1.2vw, 0.8rem);
+          font-size: clamp(0.55rem, 2.5vw, 0.85rem);
           color: #8198ed;
           text-shadow: 1px 1px 0px #5b6fbc;
           padding: 0;
           user-select: none;
+          -webkit-tap-highlight-color: transparent;
         }
-        .lp-strip-nav:hover:not(:disabled) { background: #c4cef5; transform: translateY(-1px); }
-        .lp-strip-nav:disabled { opacity: 0.3; cursor: default; }
+        .lp-strip-nav:hover:not(:disabled),
+        .lp-strip-nav:active:not(:disabled) { background: #c4cef5; transform: translateY(-1px); }
+        .lp-strip-nav:disabled { opacity: 0.28; cursor: default; }
+
         .lp-strip-dots {
-          display: flex; gap: 3px; align-items: center; flex-shrink: 0;
+          display: flex; gap: 4px; align-items: center; flex-shrink: 0;
         }
         .lp-strip-dot {
-          width: 5px; height: 5px; border-radius: 50%;
+          width: 6px; height: 6px; border-radius: 50%;
           background: #c8d0f0; transition: background 0.2s;
         }
         .lp-strip-dot--active { background: #8198ed; }
 
-        /* ── Controls row ── */
+        /* ═══════════════════════════════════════════════
+           CONTROLS ROW
+        ═══════════════════════════════════════════════ */
         .lp-controls {
           display: flex; flex-direction: row;
-          align-items: center; gap: clamp(8px, 1.2vw, 16px);
+          align-items: center; gap: clamp(8px, 2vw, 16px);
           flex-wrap: wrap;
         }
         .lp-timer-wrapper { position: relative; }
         .lp-timer-btn {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.26rem, 0.7vw, 0.45rem);
+          font-size: clamp(0.42rem, 2vw, 0.55rem);
           color: #8198ed; background: #d4dcf7;
           border: 2px solid #8198ed; border-radius: 5px;
-          padding: clamp(3px, 0.35vw, 5px) clamp(5px, 0.7vw, 10px);
-          cursor: pointer; display: flex; align-items: center; gap: 4px;
+          padding: clamp(5px, 1.2vw, 8px) clamp(8px, 2vw, 14px);
+          cursor: pointer; display: flex; align-items: center; gap: 5px;
           white-space: nowrap;
+          -webkit-tap-highlight-color: transparent;
         }
         .lp-timer-btn:hover { background: #c4cef5; }
         .lp-timer-dropdown {
-          position: absolute; top: calc(100% + 3px); left: 0;
+          position: absolute; top: calc(100% + 4px); left: 0;
           background: #fff; border: 2px solid #8198ed;
           border-radius: 5px; overflow: hidden; z-index: 200;
           box-shadow: 3px 4px 0px rgba(100,120,190,0.2);
         }
         .lp-timer-option {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.26rem, 0.7vw, 0.45rem); color: #8198ed;
-          padding: clamp(5px, 0.6vw, 8px) clamp(8px, 1vw, 14px);
+          font-size: clamp(0.38rem, 1.8vw, 0.5rem); color: #8198ed;
+          padding: clamp(7px, 1.5vw, 10px) clamp(10px, 2vw, 16px);
           cursor: pointer; white-space: nowrap;
         }
         .lp-timer-option:hover { background: #efefff; }
         .lp-timer-option--active { background: #d4dcf7; }
         .lp-counter {
-          font-size: clamp(0.24rem, 0.6vw, 0.4rem);
+          font-size: clamp(0.38rem, 1.8vw, 0.5rem);
           color: #8792C4; letter-spacing: 1px; margin-left: auto;
         }
         .lp-mp-loading {
-          font-size: clamp(0.2rem, 0.5vw, 0.32rem); color: #a8b4e0;
-          letter-spacing: 1px; padding: 2px 6px;
+          font-size: clamp(0.32rem, 1.5vw, 0.42rem); color: #a8b4e0;
+          letter-spacing: 1px; padding: 3px 8px;
           border: 1.5px dashed #a8b4e0; border-radius: 4px;
           animation: lpBlink 1s ease-in-out infinite;
         }
         .lp-mp-error {
-          font-size: clamp(0.2rem, 0.5vw, 0.32rem); color: #ed8181;
-          padding: 2px 6px; border: 1.5px dashed #ed8181; border-radius: 4px;
+          font-size: clamp(0.32rem, 1.5vw, 0.42rem); color: #ed8181;
+          padding: 3px 8px; border: 1.5px dashed #ed8181; border-radius: 4px;
         }
         @keyframes lpBlink { 0%,100%{opacity:1} 50%{opacity:0.35} }
 
-        /* ── Main row ── */
-        .lp-main { display: flex; flex-direction: row; gap: clamp(6px, 1vw, 12px); align-items: stretch; }
+        /* ═══════════════════════════════════════════════
+           MAIN ROW
+        ═══════════════════════════════════════════════ */
+        .lp-main {
+          display: flex;
+          flex-direction: row;
+          gap: clamp(6px, 1.5vw, 14px);
+          align-items: flex-start;
+        }
 
+        /* ── Viewport: 16/9 on desktop (shorter height than 4/3) ── */
         .lp-viewport {
-          position: relative; flex: 1; aspect-ratio: 16 / 9;
-          background: #c8d0f0; border-radius: 5px; overflow: hidden;
-          border: 2px solid #8198ed; min-width: 0;
+          position: relative;
+          flex: 1;
+          aspect-ratio: 16 / 9;
+          background: #c8d0f0;
+          border-radius: 8px;
+          overflow: hidden;
+          border: 2px solid #8198ed;
+          min-width: 0;
         }
         .lp-video {
-          position: absolute; inset: 0; width: 100%; height: 100%;
+          position: absolute; inset: 0;
+          width: 100%; height: 100%;
           object-fit: cover; transform: scaleX(-1); display: block;
         }
-        /* Overlay canvas is NOT CSS-flipped — we handle mirroring in JS */
         .lp-overlay {
-          position: absolute; inset: 0; width: 100%; height: 100%;
+          position: absolute; inset: 0;
+          width: 100%; height: 100%;
           pointer-events: none; z-index: 5;
         }
         .lp-placeholder {
           position: absolute; inset: 0;
           display: flex; align-items: center; justify-content: center;
-          flex-direction: column; gap: 6px;
+          flex-direction: column; gap: 8px;
         }
         .lp-placeholder-text {
-          font-size: clamp(0.5rem, 2.2vw, 1.2rem);
+          font-size: clamp(0.7rem, 4vw, 1.4rem);
           color: #8198ed; letter-spacing: 3px; opacity: 0.5;
         }
         .lp-error-text {
-          font-size: clamp(0.24rem, 0.65vw, 0.42rem);
-          color: #ed8181; text-align: center; padding: 0 10px;
+          font-size: clamp(0.3rem, 1.5vw, 0.5rem);
+          color: #ed8181; text-align: center; padding: 0 12px;
         }
         .lp-countdown-overlay {
           position: absolute; inset: 0;
           display: flex; align-items: center; justify-content: center;
-          background: rgba(0,0,0,0.25); z-index: 10;
+          background: rgba(0,0,0,0.28); z-index: 10;
         }
         .lp-countdown-num {
-          font-size: clamp(2rem, 8vw, 5rem); color: #fff;
+          font-size: clamp(3rem, 14vw, 6rem); color: #fff;
           text-shadow: 0 3px 0px #8198ed; animation: lpCountPulse 0.85s ease-out;
         }
         .lp-countdown-gap {
-          font-size: clamp(1rem, 3.5vw, 2.2rem); color: #fff;
-          opacity: 0.6; letter-spacing: 4px; animation: lpGapFade 0.3s ease-out;
+          font-size: clamp(1.2rem, 5vw, 2.5rem); color: #fff;
+          opacity: 0.6; letter-spacing: 5px; animation: lpGapFade 0.3s ease-out;
         }
         @keyframes lpCountPulse { 0%{transform:scale(1.5);opacity:0.3} 100%{transform:scale(1);opacity:1} }
         @keyframes lpGapFade    { 0%{opacity:0;transform:scale(0.8)} 100%{opacity:0.6;transform:scale(1)} }
@@ -603,45 +581,85 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
         /* ── Layout strip panel ── */
         .lp-layout-panel {
-          width: clamp(130px, 16vw, 220px);
-          display: flex; flex-direction: column; align-items: center;
-          gap: 5px; flex-shrink: 0;
+          width: clamp(110px, 14vw, 200px);
+          display: flex; flex-direction: column;
+          align-items: center; gap: 5px; flex-shrink: 0;
         }
         .lp-layout-title {
-          font-size: clamp(0.28rem, 0.8vw, 0.52rem);
-          color: #5b7fcb; letter-spacing: 2px; text-shadow: 0 2px 0px #a8c4f0;
+          font-size: clamp(0.32rem, 1.4vw, 0.55rem);
+          color: #5b7fcb; letter-spacing: 2px;
+          text-shadow: 0 2px 0px #a8c4f0;
         }
-        .lp-strip { width: 100%; background: #fff; box-shadow: 0 2px 8px rgba(100,120,190,0.12); display: flex; flex-direction: column; overflow: hidden; }
-        .lp-strip-top { height: clamp(2px, 0.35vw, 5px); background: #fff; }
-        .lp-strip-grid { display: grid; gap: clamp(1px, 0.25vw, 3px); background: #e0e4f0; margin: 0 clamp(2px, 0.35vw, 4px); }
-        .lp-slot { position: relative; width: 100%; aspect-ratio: 3 / 2; background: #e8eaf6; overflow: hidden; }
+        .lp-strip {
+          width: 100%; background: #fff;
+          box-shadow: 0 2px 8px rgba(100,120,190,0.12);
+          display: flex; flex-direction: column; overflow: hidden;
+        }
+        .lp-strip-top { height: clamp(3px, 0.5vw, 6px); background: #fff; }
+        .lp-strip-grid {
+          display: grid; gap: clamp(2px, 0.4vw, 4px);
+          background: #e0e4f0; margin: 0 clamp(3px, 0.5vw, 6px);
+        }
+        .lp-slot {
+          position: relative; width: 100%;
+          aspect-ratio: 3 / 2; background: #e8eaf6; overflow: hidden;
+        }
         .lp-slot--empty { animation: lpSlotPulse 2s ease-in-out infinite; }
         @keyframes lpSlotPulse { 0%,100%{background:#e8eaf6} 50%{background:#d4d8f0} }
         .lp-slot--filled { animation: lpSlotFill 0.3s cubic-bezier(0.34,1.56,0.64,1) both; }
         @keyframes lpSlotFill { 0%{transform:scale(0.85);opacity:0.5} 100%{transform:scale(1);opacity:1} }
         .lp-slot-img { width: 100%; height: 100%; object-fit: cover; }
-        .lp-slot-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: clamp(0.28rem, 0.8vw, 0.5rem); color: #b0b8d8; }
-        .lp-strip-footer { height: clamp(7px, 1.2vw, 14px); background: #fff; display: flex; align-items: center; justify-content: center; }
-        .lp-strip-footer-text { font-size: clamp(0.08rem, 0.3vw, 0.2rem); color: #8198ed; letter-spacing: 1px; white-space: nowrap; }
-        .lp-dots { display: flex; gap: 3px; justify-content: center; flex-wrap: wrap; }
-        .lp-dot { width: clamp(3px, 0.45vw, 6px); height: clamp(3px, 0.45vw, 6px); border-radius: 50%; background: #c8d0f0; transition: background 0.2s, transform 0.2s; }
+        .lp-slot-num {
+          position: absolute; inset: 0;
+          display: flex; align-items: center; justify-content: center;
+          font-size: clamp(0.32rem, 1.2vw, 0.55rem); color: #b0b8d8;
+        }
+        .lp-strip-footer {
+          height: clamp(8px, 1.4vw, 16px); background: #fff;
+          display: flex; align-items: center; justify-content: center;
+        }
+        .lp-strip-footer-text {
+          font-size: clamp(0.1rem, 0.4vw, 0.22rem);
+          color: #8198ed; letter-spacing: 1px; white-space: nowrap;
+        }
+        .lp-dots {
+          display: flex; gap: 4px; justify-content: center; flex-wrap: wrap;
+        }
+        .lp-dot {
+          width: clamp(4px, 1vw, 7px); height: clamp(4px, 1vw, 7px);
+          border-radius: 50%; background: #c8d0f0;
+          transition: background 0.2s, transform 0.2s;
+        }
         .lp-dot--filled { background: #8198ed; transform: scale(1.25); }
 
-        /* ── Action buttons ── */
-        .lp-actions { display: flex; flex-direction: row; justify-content: center; gap: clamp(7px, 1vw, 14px); }
+        /* ═══════════════════════════════════════════════
+           ACTION BUTTONS
+        ═══════════════════════════════════════════════ */
+        .lp-actions {
+          display: flex; flex-direction: row;
+          justify-content: center;
+          gap: clamp(8px, 2vw, 16px);
+          flex-wrap: wrap;
+        }
         .lp-action-portal {
           background: #fff;
           clip-path: polygon(6px 0%,calc(100% - 6px) 0%,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0% calc(100% - 6px),0% 6px);
           padding: 4px; display: inline-block;
         }
-        @keyframes lpBtnPop { 0%{transform:scale(1)} 40%{transform:scale(0.88)} 70%{transform:scale(1.1)} 100%{transform:scale(1)} }
+        @keyframes lpBtnPop {
+          0%{transform:scale(1)} 40%{transform:scale(0.88)}
+          70%{transform:scale(1.1)} 100%{transform:scale(1)}
+        }
         .lp-action-portal:active { animation: lpBtnPop 0.22s ease-out forwards; }
         .lp-snap-btn,.lp-stop-btn,.lp-retake-btn,.lp-confirm-btn {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.42rem, 1vw, 0.72rem); color: #fff; border: none; cursor: pointer;
-          padding: clamp(6px, 0.9vw, 11px) clamp(10px, 1.6vw, 20px); letter-spacing: 1px;
+          font-size: clamp(0.5rem, 2.5vw, 0.78rem);
+          color: #fff; border: none; cursor: pointer;
+          padding: clamp(8px, 2vw, 13px) clamp(12px, 3vw, 22px);
+          letter-spacing: 1px;
           clip-path: polygon(5px 0%,calc(100% - 5px) 0%,100% 5px,100% calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,0% calc(100% - 5px),0% 5px);
           white-space: nowrap; transition: background 0.08s, transform 0.08s;
+          -webkit-tap-highlight-color: transparent;
         }
         .lp-snap-btn    { background: #8198ed; box-shadow: 3px 3px 0px #5b6fbc; }
         .lp-snap-btn:hover:not(:disabled)    { background: #7088e0; transform: translate(-1px,-1px); }
@@ -655,13 +673,55 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         .lp-confirm-btn:hover:not(:disabled) { background: #7088e0; transform: translate(-1px,-1px); }
         .lp-confirm-btn:disabled             { opacity: 0.35; cursor: default; }
 
-        @media (max-width: 500px) {
-          .lp-main { flex-direction: column; }
-          .lp-layout-panel { width: 100%; flex-direction: row; align-items: center; }
-          .lp-strip { width: clamp(70px, 22vw, 100px); }
-          .lp-viewport { aspect-ratio: 4 / 3; }
-          .lp-filter-slot { width: clamp(36px, 10vw, 52px); height: clamp(36px, 10vw, 52px); }
-          .lp-strip-nav { height: clamp(36px, 10vw, 52px); }
+        /* ═══════════════════════════════════════════════
+           MOBILE OVERRIDES  (≤ 600px)
+        ═══════════════════════════════════════════════ */
+        @media (max-width: 600px) {
+          .lp-window { max-width: 100%; border-radius: 10px; }
+
+          .lp-main { flex-direction: column; gap: 10px; }
+          /* 4/3 on mobile — compact but not overly squished */
+          .lp-viewport { aspect-ratio: 4 / 3; width: 100%; }
+
+          .lp-layout-panel {
+            width: 100%;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+          }
+          .lp-layout-title { writing-mode: horizontal-tb; font-size: 0.38rem; flex-shrink: 0; }
+          .lp-strip {
+            flex: 1;
+            flex-direction: row;
+          }
+          .lp-strip-top { width: clamp(3px, 0.8vw, 6px); height: auto; }
+          .lp-strip-grid {
+            grid-template-columns: repeat(${totalPhotos}, 1fr) !important;
+            grid-template-rows: 1fr;
+            margin: clamp(2px, 0.5vw, 4px) 0;
+            flex: 1;
+          }
+          .lp-slot { aspect-ratio: 3 / 2; }
+          .lp-strip-footer { display: none; }
+          .lp-dots { flex-direction: row; gap: 5px; flex-shrink: 0; }
+          .lp-dot { width: 7px; height: 7px; }
+
+          .lp-filter-slot { min-width: clamp(52px, 18vw, 72px); }
+          .lp-strip-nav { width: clamp(44px, 12vw, 60px); }
+
+          .lp-counter { font-size: 0.48rem; }
+          .lp-timer-btn { font-size: 0.44rem; }
+
+          .lp-actions { gap: 10px; }
+          .lp-snap-btn,.lp-stop-btn,.lp-retake-btn,.lp-confirm-btn {
+            font-size: 0.55rem;
+            padding: 11px 16px;
+          }
+        }
+
+        @media (max-width: 380px) {
+          .lp-filter-slot { min-width: clamp(44px, 20vw, 58px); }
+          .lp-strip-nav { width: clamp(38px, 13vw, 50px); }
         }
       `}</style>
 
@@ -679,7 +739,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
           {/* ── Filter strip with pagination ── */}
           <div className="lp-filter-strip-row">
-            {/* Prev arrow */}
             <button
               className="lp-strip-nav"
               onClick={() => setFilterPage(p => Math.max(0, p - 1))}
@@ -705,7 +764,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
               ))}
             </div>
 
-            {/* Next arrow */}
             <button
               className="lp-strip-nav"
               onClick={() => setFilterPage(p => Math.min(totalPages - 1, p + 1))}
@@ -714,7 +772,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
               ❯
             </button>
 
-            {/* Page dots */}
             <div className="lp-strip-dots">
               {Array.from({ length: totalPages }).map((_, i) => (
                 <div
@@ -773,7 +830,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                     autoPlay playsInline muted
                     style={{ display: cameraReady ? "block" : "none" }}
                   />
-                  {/* Overlay canvas — NOT CSS-flipped, mirror is handled per-landmark in JS */}
                   <canvas ref={overlayRef} className="lp-overlay" />
                 </>
               )}
