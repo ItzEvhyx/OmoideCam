@@ -14,9 +14,25 @@ const FILTERS = [
   { id: "sunflower", label: "Flower", src: "/assets/cosmetics/pixel_sunflower.png",   type: "ear_right"    },
 ];
 
-// ─── EMA smoother ─────────────────────────────────────────────────────────────
-function smoothLandmarks(prev, next, alpha = 0.85) {
-  if (!prev) return next;
+// ─── Adaptive EMA smoother (per-face) ────────────────────────────────────────
+// Very stable at rest, snaps fast on big movements, never fidgety.
+function smoothLandmarks(prev, next) {
+  if (!prev || prev.length !== next.length) return next;
+
+  let totalDist = 0;
+  const n = next.length;
+  for (let i = 0; i < n; i++) {
+    const dx = next[i].x - prev[i].x;
+    const dy = next[i].y - prev[i].y;
+    totalDist += Math.sqrt(dx * dx + dy * dy);
+  }
+  const avgVel = totalDist / n;
+
+  // Very low base alpha (0.10) = very heavy smoothing at rest → rock solid.
+  // Only speeds up significantly on large deliberate movements (vel > 0.010).
+  // This kills micro-jitter almost entirely.
+  const alpha = Math.min(1.0, 0.10 + (avgVel / 0.012) * 0.85);
+
   return next.map((lm, i) => ({
     x: prev[i].x * (1 - alpha) + lm.x * alpha,
     y: prev[i].y * (1 - alpha) + lm.y * alpha,
@@ -24,18 +40,130 @@ function smoothLandmarks(prev, next, alpha = 0.85) {
   }));
 }
 
-// ─── Pure filter draw — lives OUTSIDE the component so it never goes stale ───
-function drawFilter(ctx, lm, W, H, filterId, filterImgRef) {
+// ─── Head-pose estimation ─────────────────────────────────────────────────────
+// Returns yaw only — enough for side-view width compression.
+// Roll and pitch are intentionally zeroed: they cause tilt/wobble artifacts
+// that look worse than ignoring them.
+function getHeadPose(lm) {
+  // Use raw (un-mirrored) landmark X so yaw sign is correct.
+  // lm[i].x is in [0,1], left=0, right=1 in MediaPipe's frame.
+  const lEar = lm[234];  // user's left ear  (landmark left = lm.x low)
+  const rEar = lm[454];  // user's right ear (landmark right = lm.x high)
+
+  // Ear Z: more negative = closer to camera.
+  // When user turns right → right ear comes forward (more negative z).
+  // earDZ > 0 means left ear is closer → user turned left.
+  const earDZ = lEar.z - rEar.z;
+  const earDX = Math.abs(rEar.x - lEar.x) + 1e-6;
+  const yaw   = Math.atan2(earDZ, earDX); // positive = turned left in raw space
+
+  return { yaw };
+}
+
+// ─── Affine triangle warp ─────────────────────────────────────────────────────
+// Maps a triangle from UV-space (u0..u2, v0..v2 in [0,1]) onto canvas triangle
+// (x0..x2, y0..y2 in pixels) by computing a 2D affine transform and applying it
+// with ctx.setTransform + clipping.
+function drawWarpedTriangle(ctx, img, imgW, imgH,
+  [x0, y0], [x1, y1], [x2, y2],
+  [u0, v0], [u1, v1], [u2, v2]
+) {
+  // Solve for the 2×3 affine matrix that maps (u,v)→(x,y):
+  //   [x]   [a  b  tx] [u]
+  //   [y] = [c  d  ty] [v]
+  //                    [1]
+  //
+  // Using source triangle in pixel coords of the image:
+  const sx0 = u0 * imgW, sy0 = v0 * imgH;
+  const sx1 = u1 * imgW, sy1 = v1 * imgH;
+  const sx2 = u2 * imgW, sy2 = v2 * imgH;
+
+  // Solve linear system: given source→dest triangles
+  const denom = (sx0 * (sy1 - sy2) + sx1 * (sy2 - sy0) + sx2 * (sy0 - sy1));
+  if (Math.abs(denom) < 1e-10) return;
+
+  const a = ((x0 * (sy1 - sy2) + x1 * (sy2 - sy0) + x2 * (sy0 - sy1)) / denom);
+  const b = ((x0 * (sx2 - sx1) + x1 * (sx0 - sx2) + x2 * (sx1 - sx0)) / denom);
+  const c = ((y0 * (sy1 - sy2) + y1 * (sy2 - sy0) + y2 * (sy0 - sy1)) / denom);
+  const d = ((y0 * (sx2 - sx1) + y1 * (sx0 - sx2) + y2 * (sx1 - sx0)) / denom);
+  const tx = x0 - a * sx0 - b * sy0;
+  const ty = y0 - c * sx0 - d * sy0;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.closePath();
+  ctx.clip();
+  ctx.transform(a, c, b, d, tx, ty);
+  ctx.drawImage(img, 0, 0, imgW, imgH);
+  ctx.restore();
+}
+
+// ─── Draw image into an arbitrary quad (4 canvas-space corners: tl,tr,br,bl) ──
+// Splits into two triangles.  UV layout: tl=(0,0), tr=(1,0), br=(1,1), bl=(0,1).
+function drawImageWarped(ctx, img, tl, tr, br, bl) {
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  if (!iw || !ih) return;
+
+  // Triangle 1: tl→tr→br maps to image top-left→top-right→bottom-right
+  drawWarpedTriangle(
+    ctx, img, iw, ih,
+    [tl.x, tl.y], [tr.x, tr.y], [br.x, br.y],
+    [0, 0],        [1, 0],        [1, 1]
+  );
+  // Triangle 2: tl→br→bl maps to image top-left→bottom-right→bottom-left
+  drawWarpedTriangle(
+    ctx, img, iw, ih,
+    [tl.x, tl.y], [br.x, br.y], [bl.x, bl.y],
+    [0, 0],        [1, 1],        [0, 1]
+  );
+}
+
+// ─── Build a flat axis-aligned quad for the filter ───────────────────────────
+// cx, cy    = canvas anchor point
+// halfW/H   = half-dimensions of the image in canvas pixels
+// yaw       = head turn angle (radians). Compresses width + shifts centre laterally.
+// anchorV   = fraction of image height that sits AT cy. 1.0=bottom, 0.5=centre, 0.0=top
+//
+// No pitch, no roll — keeps filters perfectly level and wobble-free.
+// The canvas overlay is NOT mirrored (it draws in raw video pixel space),
+// but mp() already mirrors X so all coordinates here are in display space.
+function buildQuad(cx, cy, halfW, halfH, yaw, anchorV = 1.0) {
+  const fullH = halfH * 2;
+  const fullW = halfW * 2;
+
+  // Compress width by cos(yaw) so filter looks narrower when face turns sideways.
+  // No lateral shift — cx (faceCx) is already computed from mirrored landmarks
+  // and tracks the face centre correctly. Adding a shift causes the mirror bug.
+  const cosYaw = Math.max(Math.cos(yaw), 0.10);
+  const hw     = (fullW / 2) * cosYaw;
+
+  const topY = -anchorV       * fullH;
+  const botY =  (1 - anchorV) * fullH;
+
+  return {
+    tl: { x: cx - hw, y: cy + topY },
+    tr: { x: cx + hw, y: cy + topY },
+    br: { x: cx + hw, y: cy + botY },
+    bl: { x: cx - hw, y: cy + botY },
+  };
+}
+
+// ─── Main per-face filter draw ────────────────────────────────────────────────
+function drawFilterForFace(ctx, lm, W, H, filterId, filterImgRef) {
   const filterDef = FILTERS.find(f => f.id === filterId);
   if (!filterDef?.src) return;
 
   const img = filterImgRef.current[filterId];
   if (!img?.complete || img.naturalWidth === 0) return;
 
-  // Mirror landmark X to match CSS scaleX(-1) on the video
-  const mp = (i) => ({ x: W - lm[i].x * W, y: lm[i].y * H });
+  // mp(): mirrors X to match CSS scaleX(-1) on the video element
+  const mp = (i) => ({ x: (1 - lm[i].x) * W, y: lm[i].y * H });
 
-  // Stable face outline
+  // ── Face bounding box ──────────────────────────────────────────────────────
   const outlineIdxs = [
     10,338,297,332,284,251,389,356,454,323,361,288,
     397,365,379,378,400,377,152,148,176,149,150,136,
@@ -52,68 +180,69 @@ function drawFilter(ctx, lm, W, H, filterId, filterImgRef) {
   const faceH      = faceBottom - faceTop;
   const faceCx     = (faceLeft + faceRight) / 2;
 
-  // Tilt from eye corners
-  const eyeR  = mp(33);
-  const eyeL  = mp(263);
-  const angle = Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x);
+  // ── Anchor Y positions ─────────────────────────────────────────────────────
+  // Landmark 10 is the topmost forehead point in MediaPipe (~top of forehead).
+  // faceTop is the highest Y in the outline (also near top of forehead).
+  // Use faceTop as the baseline — it's already at the top of the detected face.
+  //
+  // hairlineY : at faceTop — bottom of ears/hat brim sits here
+  // skullTopY : faceTop - small offset — for taller hats (cowboy/pirate/grad)
+  // foreheadY : faceTop + 15% faceH — centre of forehead, for dog overlay
+  const hairlineY  = faceTop;
+  const skullTopY  = faceTop - faceH * 0.05;
+  const foreheadY  = faceTop + faceH * 0.15;
 
-  // Topmost forehead point
-  const foreheadY  = Math.min(mp(10).y, mp(151).y, mp(9).y);
-  const eyeCentreY = (mp(33).y + mp(263).y) / 2;
+  // Left ear in display space: mp() mirrors X, so lm[454] (MediaPipe right ear)
+  // becomes screen-left after mirroring — which matches the user's left ear visually
+  const leftEarPt = mp(454);
 
-  // Draw centered image at (tx, ty) with rotation, flipped right-side-up
-  const place = (tx, ty, w, h) => {
-    ctx.save();
-    ctx.translate(tx, ty);
-    ctx.rotate(angle);
-    ctx.scale(1, -1);
-    ctx.drawImage(img, -w / 2, -h / 2, w, h);
-    ctx.restore();
+  // ── Yaw from raw (un-mirrored) landmarks ──────────────────────────────────
+  const { yaw } = getHeadPose(lm);
+  // After mp() mirrors X, a face turning left in display space needs the filter
+  // to shift left too. getHeadPose uses raw lm.x so yaw sign already matches
+  // display space after mp() mirroring — no extra negation needed.
+
+  const ar = img.naturalWidth / img.naturalHeight || 1;
+
+  const place = (cx, cy, imgW, anchorV = 1.0) => {
+    const imgH = imgW / ar;
+    const { tl, tr, br, bl } = buildQuad(cx, cy, imgW / 2, imgH / 2, yaw, anchorV);
+    drawImageWarped(ctx, img, tl, tr, br, bl);
   };
 
-  if (filterDef.type === "head_top") {
-    const ar   = img.naturalWidth / img.naturalHeight || 1;
-    const imgW = faceW * 2.2;
-    const imgH = imgW / ar;
-    const cy   = foreheadY - imgH;
-    place(faceCx, cy + imgH / 2, imgW, imgH);
+  // ── Placements ─────────────────────────────────────────────────────────────
+  // anchorV=1.0 → bottom of filter image sits at cy, filter grows upward ↑
+  // anchorV=0.5 → centre at cy
+  // anchorV=0.3 → 30% down the image at cy (top 70% above, bottom 30% below)
 
-  } else if (filterDef.type === "head_top_cat") {
-    const ar   = img.naturalWidth / img.naturalHeight || 1;
-    const imgW = faceW * 1.6;
-    const imgH = imgW / ar;
-    const cy   = foreheadY - imgH * 0.75;
-    place(faceCx, cy + imgH / 2, imgW, imgH);
+  if (filterId === "bunny") {
+    place(faceCx, hairlineY, faceW * 1.8, 1.0);
 
-  } else if (filterDef.type === "head_top_big") {
-    const ar    = img.naturalWidth / img.naturalHeight || 1;
-    const scale = filterId === "grad"   ? 2.6
-                : filterId === "cowboy" ? 2.2
-                : 3.4; // pirate
-    const imgW  = faceW * scale;
-    const imgH  = imgW / ar;
-    const anchor = filterId === "grad"   ? 0.80
-                 : filterId === "cowboy" ? 0.65
-                 : 0.50; // pirate — lower
-    const cy = foreheadY - imgH * anchor;
-    place(faceCx, cy + imgH / 2, imgW, imgH);
+  } else if (filterId === "cat") {
+    place(faceCx, hairlineY + faceH * 0.08, faceW * 1.6, 1.0);
 
-  } else if (filterDef.type === "dog_head") {
-    const ar   = img.naturalWidth / img.naturalHeight || 1;
-    const imgW = faceW * 2.6;
-    const imgH = imgW / ar;
-    const cy   = foreheadY - imgH * 0.35;
-    place(faceCx, cy + imgH / 2, imgW, imgH);
+  } else if (filterId === "cowboy") {
+    // Lower — brim sits at/just below hairline
+    place(faceCx, hairlineY + faceH * 0.22, faceW * 2.8, 1.0);
 
-  } else if (filterDef.type === "ear_right") {
-    const earPt = mp(234);
-    const ar    = img.naturalWidth / img.naturalHeight || 1;
-    const imgW  = faceW * 0.55;
-    const imgH  = imgW / ar;
-    place(earPt.x, earPt.y - imgH * 0.2, imgW, imgH);
+  } else if (filterId === "grad") {
+    // Just a bit lower than skull top
+    place(faceCx, hairlineY + faceH * 0.05, faceW * 2.4, 1.0);
+
+  } else if (filterId === "pirate") {
+    // Lower — hat sits more on the head
+    place(faceCx, hairlineY + faceH * 0.18, faceW * 3.0, 1.0);
+
+  } else if (filterId === "dog") {
+    place(faceCx, faceTop - faceH * 0.05, faceW * 2.4, 0.30);
+
+  } else if (filterId === "sunflower") {
+    const rightEarPt = mp(234);
+    place(rightEarPt.x, rightEarPt.y, faceW * 0.55, 0.5);
   }
 }
 
+// ─── Component ────────────────────────────────────────────────────────────────
 export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRetake, onConfirm }) {
   const videoRef          = useRef(null);
   const canvasRef         = useRef(null);
@@ -123,8 +252,11 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   const rafRef            = useRef(null);
   const faceLandmarkerRef = useRef(null);
   const filterImgRef      = useRef({});
-  const smoothFaceRef     = useRef(null);
-  const activeFilterRef   = useRef("none"); // ← ref so drawLoop never goes stale
+
+  // ── Per-face smoothing: Map<faceIndex, smoothedLandmarks[]> ─────────────────
+  const smoothFaceMapRef  = useRef(new Map());
+
+  const activeFilterRef   = useRef("none");
   const photosRef         = useRef(photos);
   photosRef.current       = photos;
   const timerSecsRef      = useRef(3);
@@ -141,7 +273,6 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   const [flash,        setFlash]        = useState(false);
   const [shooting,     setShooting]     = useState(false);
 
-  // Keep ref in sync with state so the RAF loop always reads current filter
   activeFilterRef.current = activeFilter;
   timerSecsRef.current    = timerSecs;
 
@@ -152,7 +283,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
   const slots         = Array.from({ length: totalPhotos }, (_, i) => photos[i] || null);
   const TIMER_OPTIONS = [3, 5, 7, 10];
 
-  // Preload filter images
+  // ── Preload filter images ──────────────────────────────────────────────────
   useEffect(() => {
     FILTERS.forEach(f => {
       if (f.src && !filterImgRef.current[f.id]) {
@@ -163,7 +294,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     });
   }, []);
 
-  // Camera
+  // ── Camera ─────────────────────────────────────────────────────────────────
   useEffect(() => {
     async function startCamera() {
       try {
@@ -191,7 +322,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     };
   }, []);
 
-  // MediaPipe
+  // ── MediaPipe — up to 4 faces ──────────────────────────────────────────────
   useEffect(() => {
     if (mpReady || mpLoading) return;
     setMpLoading(true);
@@ -200,10 +331,13 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
         const filesetResolver = await FilesetResolver.forVisionTasks("/mediapipe-wasm");
         faceLandmarkerRef.current = await FaceLandmarker.createFromOptions(filesetResolver, {
-          baseOptions: { modelAssetPath: "/mediapipe-models/face_landmarker.task", delegate: "GPU" },
+          baseOptions: {
+            modelAssetPath: "/mediapipe-models/face_landmarker.task",
+            delegate: "GPU",
+          },
           outputFaceBlendshapes: false,
           runningMode: "VIDEO",
-          numFaces: 1,
+          numFaces: 4,   // ← multi-face
         });
         setMpReady(true);
         setMpLoading(false);
@@ -216,7 +350,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     loadMP();
   }, [mpReady, mpLoading]);
 
-  // ── RAF draw loop — reads activeFilterRef so it never captures stale state ──
+  // ── RAF draw loop ──────────────────────────────────────────────────────────
   const drawLoop = useCallback(() => {
     if (!videoRef.current || !overlayRef.current) return;
 
@@ -224,34 +358,49 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     const overlay = overlayRef.current;
     overlay.width  = video.videoWidth  || 640;
     overlay.height = video.videoHeight || 480;
-    const ctx      = overlay.getContext("2d");
+    const ctx = overlay.getContext("2d");
     ctx.clearRect(0, 0, overlay.width, overlay.height);
 
     const currentFilter = activeFilterRef.current;
 
-    if (faceLandmarkerRef.current && currentFilter !== "none") {
+    if (faceLandmarkerRef.current && currentFilter !== "none" &&
+        video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       try {
         const result = faceLandmarkerRef.current.detectForVideo(video, performance.now());
+
         if (result?.faceLandmarks?.length) {
-          smoothFaceRef.current = smoothLandmarks(
-            smoothFaceRef.current,
-            result.faceLandmarks[0],
-            0.85
-          );
+          const detectedCount = result.faceLandmarks.length;
+
+          // Prune stale face slots if fewer faces now visible
+          for (const key of smoothFaceMapRef.current.keys()) {
+            if (key >= detectedCount) smoothFaceMapRef.current.delete(key);
+          }
+
+          // Smooth + draw each face independently
+          result.faceLandmarks.forEach((rawLm, idx) => {
+            const prev    = smoothFaceMapRef.current.get(idx) ?? null;
+            const smoothed = smoothLandmarks(prev, rawLm);
+            smoothFaceMapRef.current.set(idx, smoothed);
+            drawFilterForFace(
+              ctx,
+              smoothed,
+              overlay.width,
+              overlay.height,
+              currentFilter,
+              filterImgRef
+            );
+          });
+        } else {
+          // No faces detected — keep map so smoothing resumes gracefully
         }
       } catch { /* skip frame */ }
-
-      if (smoothFaceRef.current) {
-        drawFilter(ctx, smoothFaceRef.current, overlay.width, overlay.height, currentFilter, filterImgRef);
-      }
     }
 
     rafRef.current = requestAnimationFrame(drawLoop);
-  // drawLoop doesn't depend on any React state — it reads everything via refs
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Start loop once camera is ready — never restart on filter change
+  // ── Start loop once camera is ready ───────────────────────────────────────
   useEffect(() => {
     if (!cameraReady) return;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -259,7 +408,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [drawLoop, cameraReady]);
 
-  // Photo capture
+  // ── Photo capture ──────────────────────────────────────────────────────────
   const takePhoto = useCallback(() => {
     if (!videoRef.current || !canvasRef.current) return;
     const video  = videoRef.current;
@@ -328,6 +477,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
   useEffect(() => { if (allDone && shooting) stopShooting(); });
 
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <>
       <style>{`
@@ -486,6 +636,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
           </div>
 
           <div className="lp-body">
+            {/* Filter strip */}
             <div className="lp-filter-strip-row">
               <div className="lp-filter-slots-wrapper">
                 <div className="lp-filter-slots">
@@ -506,6 +657,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
               </div>
             </div>
 
+            {/* Controls row */}
             <div className="lp-controls">
               {mpLoading && <span className="lp-mp-loading">Loading filters…</span>}
               {mpError   && <span className="lp-mp-error">{mpError}</span>}
@@ -516,7 +668,11 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                 {timerOpen && (
                   <div className="lp-timer-dropdown">
                     {TIMER_OPTIONS.map(t => (
-                      <div key={t} className={`lp-timer-option ${t === timerSecs ? "lp-timer-option--active" : ""}`} onClick={() => { setTimerSecs(t); setTimerOpen(false); }}>
+                      <div
+                        key={t}
+                        className={`lp-timer-option ${t === timerSecs ? "lp-timer-option--active" : ""}`}
+                        onClick={() => { setTimerSecs(t); setTimerOpen(false); }}
+                      >
                         {t}s
                       </div>
                     ))}
@@ -526,6 +682,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
               <span className="lp-counter">{photosTaken}/{totalPhotos}</span>
             </div>
 
+            {/* Main area: viewport + layout panel */}
             <div className="lp-main">
               <div className="lp-viewport">
                 {cameraError ? (
@@ -535,8 +692,20 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                   </div>
                 ) : (
                   <>
-                    {!cameraReady && <div className="lp-placeholder"><span className="lp-placeholder-text">CAMERA</span></div>}
-                    <video ref={videoRef} className="lp-video" autoPlay playsInline muted style={{ display: cameraReady ? "block" : "none" }} />
+                    {!cameraReady && (
+                      <div className="lp-placeholder">
+                        <span className="lp-placeholder-text">CAMERA</span>
+                      </div>
+                    )}
+                    <video
+                      ref={videoRef}
+                      className="lp-video"
+                      autoPlay
+                      playsInline
+                      muted
+                      style={{ display: cameraReady ? "block" : "none" }}
+                    />
+                    {/* Overlay canvas renders all filter quads — always present */}
                     <canvas ref={overlayRef} className="lp-overlay" />
                   </>
                 )}
@@ -550,11 +719,15 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                 {flash && <div className="lp-flash" />}
               </div>
 
+              {/* Layout strip + dots */}
               <div className="lp-layout-panel">
                 <span className="lp-layout-title">Layout</span>
                 <div className="lp-strip">
                   <div className="lp-strip-top" />
-                  <div className="lp-strip-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+                  <div
+                    className="lp-strip-grid"
+                    style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+                  >
                     {slots.map((photo, i) => (
                       <div key={i} className={`lp-slot ${photo ? "lp-slot--filled" : "lp-slot--empty"}`}>
                         {photo
@@ -564,20 +737,32 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                       </div>
                     ))}
                   </div>
-                  <div className="lp-strip-footer"><span className="lp-strip-footer-text">OmoideCam</span></div>
+                  <div className="lp-strip-footer">
+                    <span className="lp-strip-footer-text">OmoideCam</span>
+                  </div>
                 </div>
                 <div className="lp-dots">
-                  {slots.map((photo, i) => <div key={i} className={`lp-dot ${photo ? "lp-dot--filled" : ""}`} />)}
+                  {slots.map((photo, i) => (
+                    <div key={i} className={`lp-dot ${photo ? "lp-dot--filled" : ""}`} />
+                  ))}
                 </div>
               </div>
             </div>
 
+            {/* Hidden capture canvas */}
             <canvas ref={canvasRef} className="lp-canvas" />
 
+            {/* Action buttons */}
             <div className="lp-actions">
               {!allDone && !shooting && (
                 <div className="lp-action-portal">
-                  <button className="lp-snap-btn" onClick={startShooting} disabled={!cameraReady}>Start ▶</button>
+                  <button
+                    className="lp-snap-btn"
+                    onClick={startShooting}
+                    disabled={!cameraReady}
+                  >
+                    Start ▶
+                  </button>
                 </div>
               )}
               {shooting && (
@@ -586,10 +771,22 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
                 </div>
               )}
               <div className="lp-action-portal">
-                <button className="lp-retake-btn" onClick={() => { stopShooting(); onRetake(); }} disabled={photosTaken === 0}>Retake</button>
+                <button
+                  className="lp-retake-btn"
+                  onClick={() => { stopShooting(); onRetake(); }}
+                  disabled={photosTaken === 0}
+                >
+                  Retake
+                </button>
               </div>
               <div className="lp-action-portal">
-                <button className="lp-confirm-btn" onClick={onConfirm} disabled={photosTaken === 0}>Confirm</button>
+                <button
+                  className="lp-confirm-btn"
+                  onClick={onConfirm}
+                  disabled={photosTaken === 0}
+                >
+                  Confirm
+                </button>
               </div>
             </div>
           </div>
