@@ -453,7 +453,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         @media (max-width: 600px) {
           .lp-window { max-width: 100%; border-radius: 10px; }
           .lp-main { flex-direction: column; gap: 10px; }
-          .lp-viewport { aspect-ratio: unset; width: 100%; height: 55dvh; }
+          .lp-viewport { aspect-ratio: 3 / 4; width: 100%; }
           .lp-layout-panel { width: 100%; flex-direction: row; align-items: center; gap: 8px; }
           .lp-layout-title { writing-mode: horizontal-tb; font-size: 0.38rem; flex-shrink: 0; }
           .lp-strip { flex: 1; flex-direction: row; }
