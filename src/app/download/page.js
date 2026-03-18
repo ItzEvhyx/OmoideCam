@@ -3,7 +3,8 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
-// ── Same compositor as download_components.jsx but runs on the phone ──────────
+// ── Canvas compositor ─────────────────────────────────────────────────────────
+// photos here are blob: URLs — already fetched through the proxy, no CORS issue
 async function compositeStrip({ photos, cols, footerText }) {
   const SCALE    = 4;
   const STRIP_PX = 185 * SCALE;
@@ -23,11 +24,9 @@ async function compositeStrip({ photos, cols, footerText }) {
   canvas.height = canvasH;
   const ctx     = canvas.getContext("2d");
 
-  // White background
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Photos
   await Promise.all(
     photos.map((src, i) => new Promise((res) => {
       if (!src) { res(); return; }
@@ -36,7 +35,7 @@ async function compositeStrip({ photos, cols, footerText }) {
       const x   = PAD + col * (slotW + GAP);
       const y   = PAD + row * (slotH + GAP);
       const img = new Image();
-      img.crossOrigin = "anonymous";
+      // blob: URLs are same-origin — no crossOrigin needed
       img.onload = () => {
         const imgRatio  = img.naturalWidth / img.naturalHeight;
         const slotRatio = slotW / slotH;
@@ -56,24 +55,35 @@ async function compositeStrip({ photos, cols, footerText }) {
     }))
   );
 
-  // Footer
   const fontSize = 11 * SCALE;
-  ctx.font          = `${fontSize}px 'Press Start 2P', monospace`;
-  ctx.fillStyle     = "#8198ed";
-  ctx.textAlign     = "center";
-  ctx.textBaseline  = "middle";
+  ctx.font         = `${fontSize}px 'Press Start 2P', monospace`;
+  ctx.fillStyle    = "#8198ed";
+  ctx.textAlign    = "center";
+  ctx.textBaseline = "middle";
   ctx.fillText(footerText ?? "OmoideCam", canvasW / 2, canvasH - FOOTER_H);
 
   return new Promise((res) => canvas.toBlob(res, "image/png"));
 }
 
+// ── Fetch each signed Cloudinary URL through the proxy → blob URL ─────────────
+async function proxifyUrls(signedUrls) {
+  return Promise.all(
+    signedUrls.map(async (url) => {
+      const res = await fetch(`/api/proxy-download?url=${encodeURIComponent(url)}`);
+      if (!res.ok) throw new Error(`Failed to fetch photo (${res.status})`);
+      const blob = await res.blob();
+      return URL.createObjectURL(blob);
+    })
+  );
+}
+
 function DownloadPageInner() {
-  const searchParams = useSearchParams();
-  const [signedUrls, setSignedUrls] = useState([]);
-  const [cols,       setCols]       = useState(1);
-  const [footerText, setFooterText] = useState("OmoideCam");
-  const [error,      setError]      = useState(null);
-  const [loading,    setLoading]    = useState(true);
+  const searchParams  = useSearchParams();
+  const [signedUrls,  setSignedUrls]  = useState([]);
+  const [cols,        setCols]        = useState(1);
+  const [footerText,  setFooterText]  = useState("OmoideCam");
+  const [error,       setError]       = useState(null);
+  const [loading,     setLoading]     = useState(true);
   const [compositing, setCompositing] = useState(false);
 
   useEffect(() => {
@@ -96,12 +106,20 @@ function DownloadPageInner() {
     if (!signedUrls.length) return;
     setCompositing(true);
     setError(null);
+
+    let blobUrls = [];
     try {
+      // Step 1: fetch all photos through proxy → blob URLs (no CORS)
+      blobUrls = await proxifyUrls(signedUrls);
+
+      // Step 2: composite onto canvas
       const blob = await compositeStrip({
-        photos:     signedUrls,
-        cols:       cols,
-        footerText: footerText,
+        photos:     blobUrls,
+        cols,
+        footerText,
       });
+
+      // Step 3: trigger download
       const url = URL.createObjectURL(blob);
       const a   = document.createElement("a");
       a.href    = url;
@@ -111,6 +129,8 @@ function DownloadPageInner() {
     } catch (err) {
       setError("Download failed: " + err.message);
     } finally {
+      // Clean up all intermediate blob URLs
+      blobUrls.forEach((u) => URL.revokeObjectURL(u));
       setCompositing(false);
     }
   }
@@ -204,6 +224,19 @@ function DownloadPageInner() {
 
         @keyframes dlSpin { to { transform: rotate(360deg); } }
 
+        .dl-progress {
+          font-size: clamp(0.28rem, 1.8vw, 0.44rem);
+          color: #8792c4;
+          letter-spacing: 1px;
+          text-align: center;
+          animation: dlFade 0.8s ease-in-out infinite alternate;
+        }
+
+        @keyframes dlFade {
+          0%   { opacity: 0.5; }
+          100% { opacity: 1; }
+        }
+
         .dl-error {
           font-size: clamp(0.35rem, 2.5vw, 0.55rem);
           color: #ed8181;
@@ -228,19 +261,25 @@ function DownloadPageInner() {
         <h1 className="dl-title">OmoideCam</h1>
         <p className="dl-subtitle">{"Your photo strip is ready!\nTap the button to save it."}</p>
 
-        {loading   && <div className="dl-spinner" />}
-        {error     && <div className="dl-error">{error}</div>}
+        {loading && <div className="dl-spinner" />}
+
+        {error && <div className="dl-error">{error}</div>}
 
         {!loading && !error && signedUrls.length > 0 && (
-          <div className="dl-btn-portal">
-            <button
-              className="dl-btn"
-              onClick={handleDownload}
-              disabled={compositing}
-            >
-              {compositing ? "Preparing..." : "Download Photostrip"}
-            </button>
-          </div>
+          <>
+            <div className="dl-btn-portal">
+              <button
+                className="dl-btn"
+                onClick={handleDownload}
+                disabled={compositing}
+              >
+                {compositing ? "Preparing..." : "Download Photostrip"}
+              </button>
+            </div>
+            {compositing && (
+              <span className="dl-progress">Building your strip...</span>
+            )}
+          </>
         )}
 
         <span className="dl-logo">✦ omoidecam ✦</span>
