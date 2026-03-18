@@ -3,9 +3,14 @@ import { NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
 import cloudinary from "@/lib/cloudinary";
 
-// Upstash Redis client — reads UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN
-// from env vars automatically (Vercel injects these when you connect the integration)
-const redis = Redis.fromEnv();
+// Upstash Redis client — initialized inside each handler so env vars are
+// guaranteed to be loaded (module-level init can fail during Next.js cold start)
+function getRedis() {
+  return new Redis({
+    url:   process.env.UPSTASH_REDIS_REST_URL,
+    token: process.env.UPSTASH_REDIS_REST_TOKEN,
+  });
+}
 
 function generateId() {
   return Math.random().toString(36).slice(2, 8) +
@@ -15,12 +20,13 @@ function generateId() {
 // POST — create token, store signed URLs in Redis, return short ID for QR
 export async function POST(req) {
   try {
-    const { publicIds, filter, cols, footerText } = await req.json();
+    const { publicIds, filter, cols, footerText, selectedSticker } = await req.json();
 
     if (!publicIds?.length) {
       return NextResponse.json({ error: "No publicIds provided" }, { status: 400 });
     }
 
+    const redis     = getRedis();
     const expiresAt = Math.floor(Date.now() / 1000) + 600; // 10 min TTL
 
     const signedUrls = publicIds.map((publicId) => {
@@ -49,7 +55,7 @@ export async function POST(req) {
     // Store in Redis — ex: 600 means auto-delete after 600 seconds
     await redis.set(
       `omoidecam:token:${tokenId}`,
-      JSON.stringify({ signedUrls, expiresAt, cols: cols ?? 1, footerText: footerText ?? "OmoideCam" }),
+      JSON.stringify({ signedUrls, expiresAt, cols: cols ?? 1, footerText: footerText ?? "OmoideCam", selectedSticker: selectedSticker ?? null }),
       { ex: 600 }
     );
 
@@ -70,7 +76,8 @@ export async function GET(req) {
   }
 
   try {
-    const raw = await redis.get(`omoidecam:token:${tokenId}`);
+    const redis = getRedis();
+    const raw   = await redis.get(`omoidecam:token:${tokenId}`);
 
     if (!raw) {
       return NextResponse.json({ error: "Token not found or expired" }, { status: 404 });
@@ -85,10 +92,11 @@ export async function GET(req) {
     }
 
     return NextResponse.json({
-      signedUrls: entry.signedUrls,
-      expiresAt:  entry.expiresAt,
-      cols:       entry.cols ?? 1,
-      footerText: entry.footerText ?? "OmoideCam",
+      signedUrls:      entry.signedUrls,
+      expiresAt:       entry.expiresAt,
+      cols:            entry.cols ?? 1,
+      footerText:      entry.footerText ?? "OmoideCam",
+      selectedSticker: entry.selectedSticker ?? null,
     });
   } catch (err) {
     console.error("Token resolve error:", err);

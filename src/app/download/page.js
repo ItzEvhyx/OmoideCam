@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 // ── Canvas compositor ─────────────────────────────────────────────────────────
 // photos here are blob: URLs — already fetched through the proxy, no CORS issue
-async function compositeStrip({ photos, cols, footerText }) {
+async function compositeStrip({ photos, cols, footerText, selectedSticker }) {
   const SCALE    = 4;
   const STRIP_PX = 185 * SCALE;
   const PAD      = 7   * SCALE;
@@ -35,7 +35,6 @@ async function compositeStrip({ photos, cols, footerText }) {
       const x   = PAD + col * (slotW + GAP);
       const y   = PAD + row * (slotH + GAP);
       const img = new Image();
-      // blob: URLs are same-origin — no crossOrigin needed
       img.onload = () => {
         const imgRatio  = img.naturalWidth / img.naturalHeight;
         const slotRatio = slotW / slotH;
@@ -54,6 +53,57 @@ async function compositeStrip({ photos, cols, footerText }) {
       img.src = src;
     }))
   );
+
+  // ── Stickers — same placement logic as stickers_components.jsx ──────────────
+  if (selectedSticker) {
+    const stickerSrc = `/assets/stickers/${selectedSticker}.png`;
+    const ZONES = [
+      { top:  4, left:  4  },
+      { top:  4, left: 96  },
+      { top: 96, left:  4  },
+      { top: 96, left: 96  },
+      { top: 50, left:  4  },
+      { top: 50, left: 96  },
+    ];
+    function seededRandom(seed) {
+      let s = seed;
+      return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff; };
+    }
+    function strToSeed(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+      return Math.abs(h);
+    }
+    const rand      = seededRandom(strToSeed(selectedSticker));
+    const shuffled  = [...ZONES].sort(() => rand() - 0.5);
+    const placements = shuffled.slice(0, 4).map((zone) => ({
+      top:    zone.top  + (rand() - 0.5) * 6,
+      left:   zone.left + (rand() - 0.5) * 6,
+      rotate: -40 + rand() * 80,
+      scale:  1.0,
+    }));
+    const stickerSize = canvasW * 0.34;
+
+    await new Promise((res) => {
+      const img       = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload      = () => {
+        for (const p of placements) {
+          const cx = (p.left / 100) * canvasW;
+          const cy = (p.top  / 100) * canvasH;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((p.rotate * Math.PI) / 180);
+          ctx.scale(p.scale, p.scale);
+          ctx.drawImage(img, -stickerSize / 2, -stickerSize / 2, stickerSize, stickerSize);
+          ctx.restore();
+        }
+        res();
+      };
+      img.onerror = res;
+      img.src     = stickerSrc;
+    });
+  }
 
   const fontSize = 11 * SCALE;
   ctx.font         = `${fontSize}px 'Press Start 2P', monospace`;
@@ -88,12 +138,13 @@ async function proxifyUrls(signedUrls) {
 
 function DownloadPageInner() {
   const searchParams  = useSearchParams();
-  const [signedUrls,  setSignedUrls]  = useState([]);
-  const [cols,        setCols]        = useState(1);
-  const [footerText,  setFooterText]  = useState("OmoideCam");
-  const [error,       setError]       = useState(null);
-  const [loading,     setLoading]     = useState(true);
-  const [compositing, setCompositing] = useState(false);
+  const [signedUrls,      setSignedUrls]      = useState([]);
+  const [cols,            setCols]            = useState(1);
+  const [footerText,      setFooterText]      = useState("OmoideCam");
+  const [selectedSticker, setSelectedSticker] = useState(null);
+  const [error,           setError]           = useState(null);
+  const [loading,         setLoading]         = useState(true);
+  const [compositing,     setCompositing]     = useState(false);
 
   useEffect(() => {
     const token = searchParams.get("token");
@@ -106,6 +157,7 @@ function DownloadPageInner() {
         setSignedUrls(data.signedUrls ?? []);
         setCols(data.cols ?? 1);
         setFooterText(data.footerText ?? "OmoideCam");
+        setSelectedSticker(data.selectedSticker ?? null);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -123,9 +175,10 @@ function DownloadPageInner() {
 
       // Step 2: composite onto canvas — must complete before revoking blob URLs
       const blob = await compositeStrip({
-        photos:     blobUrls,
+        photos:          blobUrls,
         cols,
         footerText,
+        selectedSticker,
       });
 
       // Step 3: revoke blob URLs NOW — canvas is done with them

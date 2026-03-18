@@ -5,39 +5,83 @@ import { createPortal } from "react-dom";
 
 const QR_SIZE = 140;
 
+// ── Sticker placement logic (mirrors stickers_components.jsx exactly) ─────────
+const STICKER_SRCS = {
+  sticker1: "/assets/stickers/sticker1.png",
+  sticker2: "/assets/stickers/sticker2.png",
+  sticker3: "/assets/stickers/sticker3.png",
+  sticker4: "/assets/stickers/sticker4.png",
+  sticker5: "/assets/stickers/sticker5.png",
+  sticker6: "/assets/stickers/sticker6.png",
+  sticker7: "/assets/stickers/sticker7.png",
+  sticker8: "/assets/stickers/sticker8.png",
+  sticker9: "/assets/stickers/sticker9.png",
+};
+
+const COPIES = 4;
+
+function seededRandom(seed) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) & 0xffffffff;
+    return (s >>> 0) / 0xffffffff;
+  };
+}
+
+function strToSeed(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) {
+    h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+const ZONES = [
+  { top:  4, left:  4  },
+  { top:  4, left: 96  },
+  { top: 96, left:  4  },
+  { top: 96, left: 96  },
+  { top: 50, left:  4  },
+  { top: 50, left: 96  },
+];
+
+function getStickerPlacements(stickerId) {
+  const rand     = seededRandom(strToSeed(stickerId));
+  const shuffled = [...ZONES].sort(() => rand() - 0.5);
+  return shuffled.slice(0, COPIES).map((zone) => ({
+    top:    zone.top  + (rand() - 0.5) * 6,
+    left:   zone.left + (rand() - 0.5) * 6,
+    rotate: -40 + rand() * 80,
+    scale:  1.0,
+  }));
+}
+
 // ── Canvas compositor ─────────────────────────────────────────────────────────
-// Replicates the exact layout of the preview strip in customize_window_component:
-// - White strip background with padding on all sides
-// - Photos at 3:2 aspect ratio with small gaps between them
-// - Thick bottom footer with centered text
-// - Optional background image tiled/covered behind everything
 async function compositeStrip({
-  photos,        // array of src URLs
+  photos,
   cols,
-  bgSrc,         // background image src or null
-  footerText,    // e.g. "OmoideCam"
-  cssFilter,     // CSS filter string applied to photos
+  bgSrc,
+  footerText,
+  cssFilter,
+  selectedSticker, // sticker id string | null
 }) {
-  // ── Dimensions — scale up the preview proportions for a high-res output ──
-  const SCALE     = 4;           // 4× the preview width for crisp output
-  const STRIP_PX  = 185 * SCALE; // matches clamp max of preview strip width
-  const PAD       = 7  * SCALE;  // matches clamp max of strip padding
-  const GAP       = 4  * SCALE;  // matches clamp max of grid gap
-  const FOOTER_H  = 26 * SCALE;  // thick polaroid bottom (matches clamp max of footer padding sum)
+  const SCALE    = 4;
+  const STRIP_PX = 185 * SCALE;
+  const PAD      = 7   * SCALE;
+  const GAP      = 4   * SCALE;
+  const FOOTER_H = 26  * SCALE;
 
-  const rows      = Math.ceil(photos.length / cols);
+  const rows  = Math.ceil(photos.length / cols);
+  const slotW = (STRIP_PX - PAD * 2 - GAP * (cols - 1)) / cols;
+  const slotH = slotW * (2 / 3);
 
-  // Each slot width = (total - padding both sides - gaps between cols) / cols
-  const slotW     = (STRIP_PX - PAD * 2 - GAP * (cols - 1)) / cols;
-  const slotH     = slotW * (2 / 3);  // 3:2 aspect ratio — width:height = 3:2 so height = width * 2/3
+  const canvasW = STRIP_PX;
+  const canvasH = PAD + rows * slotH + (rows - 1) * GAP + FOOTER_H * 2 + PAD;
 
-  const canvasW   = STRIP_PX;
-  const canvasH   = PAD + rows * slotH + (rows - 1) * GAP + FOOTER_H * 2 + PAD;
-
-  const canvas    = document.createElement("canvas");
-  canvas.width    = canvasW;
-  canvas.height   = canvasH;
-  const ctx       = canvas.getContext("2d");
+  const canvas  = document.createElement("canvas");
+  canvas.width  = canvasW;
+  canvas.height = canvasH;
+  const ctx     = canvas.getContext("2d");
 
   // ── Background ──────────────────────────────────────────────────────────────
   if (bgSrc) {
@@ -57,45 +101,31 @@ async function compositeStrip({
   await Promise.all(
     photos.map((src, i) => new Promise((res) => {
       if (!src) { res(); return; }
-      const col  = i % cols;
-      const row  = Math.floor(i / cols);
-      const x    = PAD + col * (slotW + GAP);
-      const y    = PAD + row * (slotH + GAP);
-      const img  = new Image();
-      // Only set crossOrigin for remote URLs — data URLs don't need it
-      // and setting it on data URLs causes a canvas taint error
-      if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x   = PAD + col * (slotW + GAP);
+      const y   = PAD + row * (slotH + GAP);
+      const img = new Image();
+      if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
       img.onload = () => {
+        const imgRatio  = img.naturalWidth / img.naturalHeight;
+        const slotRatio = slotW / slotH;
+        let sw, sh, sx, sy;
+        if (imgRatio > slotRatio) {
+          sh = img.naturalHeight; sw = sh * slotRatio;
+          sy = 0; sx = (img.naturalWidth - sw) / 2;
+        } else {
+          sw = img.naturalWidth; sh = sw / slotRatio;
+          sx = 0; sy = (img.naturalHeight - sh) / 2;
+        }
         if (cssFilter) {
           const tmp   = document.createElement("canvas");
-          tmp.width   = slotW;
-          tmp.height  = slotH;
+          tmp.width   = slotW; tmp.height = slotH;
           const tctx  = tmp.getContext("2d");
           tctx.filter = cssFilter;
-          // Cover crop: same as object-fit: cover
-          const imgRatio   = img.naturalWidth / img.naturalHeight;
-          const slotRatio  = slotW / slotH;
-          let sw, sh, sx, sy;
-          if (imgRatio > slotRatio) {
-            sh = img.naturalHeight; sw = sh * slotRatio;
-            sy = 0; sx = (img.naturalWidth - sw) / 2;
-          } else {
-            sw = img.naturalWidth; sh = sw / slotRatio;
-            sx = 0; sy = (img.naturalHeight - sh) / 2;
-          }
           tctx.drawImage(img, sx, sy, sw, sh, 0, 0, slotW, slotH);
           ctx.drawImage(tmp, x, y, slotW, slotH);
         } else {
-          const imgRatio   = img.naturalWidth / img.naturalHeight;
-          const slotRatio  = slotW / slotH;
-          let sw, sh, sx, sy;
-          if (imgRatio > slotRatio) {
-            sh = img.naturalHeight; sw = sh * slotRatio;
-            sy = 0; sx = (img.naturalWidth - sw) / 2;
-          } else {
-            sw = img.naturalWidth; sh = sw / slotRatio;
-            sx = 0; sy = (img.naturalHeight - sh) / 2;
-          }
           ctx.drawImage(img, sx, sy, sw, sh, x, y, slotW, slotH);
         }
         res();
@@ -105,27 +135,63 @@ async function compositeStrip({
     }))
   );
 
+  // ── Stickers ─────────────────────────────────────────────────────────────────
+  if (selectedSticker && STICKER_SRCS[selectedSticker]) {
+    const placements = getStickerPlacements(selectedSticker);
+    // sticker size mirrors CSS: clamp(48px, 34%, 88px) — use 34% of strip width
+    const stickerSize = canvasW * 0.34;
+
+    await new Promise((res) => {
+      const stickerImg       = new Image();
+      stickerImg.crossOrigin = "anonymous";
+      stickerImg.onload      = () => {
+        for (const p of placements) {
+          // Convert % positions to canvas pixels
+          const cx = (p.left / 100) * canvasW;
+          const cy = (p.top  / 100) * canvasH;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((p.rotate * Math.PI) / 180);
+          ctx.scale(p.scale, p.scale);
+          // Draw centered on the placement point
+          ctx.drawImage(
+            stickerImg,
+            -stickerSize / 2,
+            -stickerSize / 2,
+            stickerSize,
+            stickerSize
+          );
+          ctx.restore();
+        }
+        res();
+      };
+      stickerImg.onerror = res;
+      stickerImg.src     = STICKER_SRCS[selectedSticker];
+    });
+  }
+
   // ── Footer text ─────────────────────────────────────────────────────────────
-  const footerCenterY = canvasH - FOOTER_H;
-  const fontSize      = 11 * SCALE;
-  ctx.font            = `${fontSize}px 'Press Start 2P', monospace`;
-  ctx.fillStyle       = "#8198ed";
-  ctx.textAlign       = "center";
-  ctx.textBaseline    = "middle";
-  ctx.fillText(footerText ?? "OmoideCam", canvasW / 2, footerCenterY);
+  const fontSize = 11 * SCALE;
+  ctx.font         = `${fontSize}px 'Press Start 2P', monospace`;
+  ctx.fillStyle    = "#8198ed";
+  ctx.textAlign    = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(footerText ?? "OmoideCam", canvasW / 2, canvasH - FOOTER_H);
 
   return new Promise((res) => canvas.toBlob(res, "image/png"));
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function DownloadComponents({
-  cloudinaryPhotos,   // [{ publicId, secureUrl }]
-  rawPhotos,          // raw data URLs from sessionStorage (for canvas composite)
-  selectedFilter,     // Cloudinary filter string e.g. "e_art:aurora"
-  cssFilter,          // CSS filter string for canvas composite
-  bgSrc,              // active background image src
-  footerText,         // strip footer label
-  cols,               // layout columns
+  cloudinaryPhotos,
+  rawPhotos,
+  selectedFilter,
+  cssFilter,
+  bgSrc,
+  footerText,
+  cols,
+  selectedSticker, // ← new prop
   disabled,
 }) {
   const [qrUrl,     setQrUrl]     = useState(null);
@@ -137,7 +203,6 @@ export default function DownloadComponents({
   const qrCanvasRef               = useRef(null);
   const timerRef                  = useRef(null);
 
-  // Countdown ticker
   useEffect(() => {
     if (!expiresAt) return;
     function tick() {
@@ -154,22 +219,22 @@ export default function DownloadComponents({
     return () => clearInterval(timerRef.current);
   }, [expiresAt]);
 
-  // ── Direct PNG download ────────────────────────────────────────────────────
   async function handleDownload() {
     if (disabled || !rawPhotos?.length) return;
     setDlLoading(true);
     setError(null);
     try {
       const blob = await compositeStrip({
-        photos:     rawPhotos,
-        cols:       cols ?? 1,
-        bgSrc:      bgSrc ?? null,
-        footerText: footerText ?? "OmoideCam",
-        cssFilter:  cssFilter ?? "",
+        photos:          rawPhotos,
+        cols:            cols ?? 1,
+        bgSrc:           bgSrc ?? null,
+        footerText:      footerText ?? "OmoideCam",
+        cssFilter:       cssFilter ?? "",
+        selectedSticker: selectedSticker ?? null,
       });
       const url = URL.createObjectURL(blob);
       const a   = document.createElement("a");
-      a.href    = url;
+      a.href     = url;
       a.download = "omoidecam_strip.png";
       a.click();
       URL.revokeObjectURL(url);
@@ -180,7 +245,6 @@ export default function DownloadComponents({
     }
   }
 
-  // ── QR code generation ─────────────────────────────────────────────────────
   async function handleGenerateQR() {
     if (!cloudinaryPhotos?.length || qrLoading) return;
     setQrLoading(true);
@@ -192,19 +256,18 @@ export default function DownloadComponents({
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({
-          publicIds:  cloudinaryPhotos.map((p) => p.publicId),
-          filter:     selectedFilter ?? null,
-          cols:       cols ?? 1,
-          footerText: footerText ?? "OmoideCam",
+          publicIds:       cloudinaryPhotos.map((p) => p.publicId),
+          filter:          selectedFilter ?? null,
+          cols:            cols ?? 1,
+          footerText:      footerText ?? "OmoideCam",
+          selectedSticker: selectedSticker ?? null,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to generate token");
 
-      // Short token URL — stays tiny so QR is low-density and easy to scan
-      const qrTarget = `${window.location.origin}/download?token=${data.tokenId}`;
-
+      const qrTarget  = `${window.location.origin}/download?token=${data.tokenId}`;
       const container = qrCanvasRef.current;
       container.innerHTML = "";
 
@@ -213,9 +276,9 @@ export default function DownloadComponents({
         text:         qrTarget,
         width:        QR_SIZE,
         height:       QR_SIZE,
-        colorDark:    "#000000",   // pure black on white = maximum contrast for scanning
+        colorDark:    "#000000",
         colorLight:   "#ffffff",
-        correctLevel: QRCode.CorrectLevel.L, // Low correction = less dense = easier to scan
+        correctLevel: QRCode.CorrectLevel.L,
       });
 
       setTimeout(() => {
@@ -372,7 +435,6 @@ export default function DownloadComponents({
 
         .dc-qr-hidden { display: none; }
 
-        /* ── QR Modal ── */
         .dc-modal-backdrop {
           position: fixed;
           inset: 0;
@@ -396,8 +458,7 @@ export default function DownloadComponents({
           background: #ffffff;
           border: 3px solid #8198ed;
           border-radius: 18px;
-          box-shadow: 0 12px 48px rgba(91, 111, 188, 0.4),
-                      0 4px 16px rgba(0,0,0,0.15);
+          box-shadow: 0 12px 48px rgba(91, 111, 188, 0.4), 0 4px 16px rgba(0,0,0,0.15);
           padding: clamp(24px, 4vw, 40px);
           display: flex;
           flex-direction: column;
@@ -413,13 +474,10 @@ export default function DownloadComponents({
           100% { opacity: 1; transform: scale(1) translateY(0); }
         }
 
-        /* X close button */
         .dc-modal-close {
           position: absolute;
-          top: 12px;
-          right: 12px;
-          width: 36px;
-          height: 36px;
+          top: 12px; right: 12px;
+          width: 36px; height: 36px;
           background: #f0f2ff;
           border: 2px solid #b3c1ff;
           border-radius: 8px;
@@ -449,11 +507,9 @@ export default function DownloadComponents({
           text-align: center;
           text-shadow: 0 2px 0px #c4d0f8;
           margin: 0;
-          /* Leave room for X button */
           padding-right: 32px;
         }
 
-        /* Large QR image */
         .dc-modal-qr-wrap {
           background: #ffffff;
           border: 3px solid #d4dcf7;
@@ -466,7 +522,6 @@ export default function DownloadComponents({
 
         .dc-modal-qr-wrap img {
           display: block;
-          /* Large enough to scan comfortably — 280px min */
           width: clamp(240px, 55vw, 300px);
           height: clamp(240px, 55vw, 300px);
           image-rendering: pixelated;
@@ -482,22 +537,13 @@ export default function DownloadComponents({
           white-space: pre-line;
         }
 
-        .dc-modal-timer {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.38rem, 1.1vw, 0.62rem);
-          color: #8198ed;
-          letter-spacing: 3px;
-        }
-
+        .dc-modal-timer { font-family: 'Press Start 2P', monospace; font-size: clamp(0.38rem, 1.1vw, 0.62rem); color: #8198ed; letter-spacing: 3px; }
         .dc-modal-timer--warning { color: #ed7070; }
 
-        /* Spinner inside modal */
         .dc-modal-spinner {
           width: clamp(240px, 55vw, 300px);
           height: clamp(240px, 55vw, 300px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          display: flex; align-items: center; justify-content: center;
         }
 
         .dc-modal-spinner-ring {
@@ -511,13 +557,10 @@ export default function DownloadComponents({
         @keyframes dcSpin { to { transform: rotate(360deg); } }
       `}</style>
 
-      {/* Hidden div QRCode.js renders into */}
       <div ref={qrCanvasRef} className="dc-qr-hidden" />
 
       <div className="dc-root">
         <div className="dc-actions">
-
-          {/* Download PNG directly */}
           <div className="dc-download-portal">
             <button
               className="dc-download-btn"
@@ -528,7 +571,6 @@ export default function DownloadComponents({
             </button>
           </div>
 
-          {/* Generate QR — opens modal */}
           <div className="dc-qr-portal">
             <button
               className="dc-qr-btn"
@@ -544,22 +586,17 @@ export default function DownloadComponents({
         {error && <span className="dc-error">{error}</span>}
       </div>
 
-      {/* ── QR Modal — portalled to document.body to escape sticky stacking contexts ── */}
       {(qrLoading || qrUrl) && typeof document !== "undefined" && createPortal(
         <div
           className="dc-modal-backdrop"
           onClick={(e) => { if (e.target === e.currentTarget) { setQrUrl(null); setQrLoading(false); } }}
         >
           <div className="dc-modal">
-
-            {/* X close button */}
             <button
               className="dc-modal-close"
               onClick={() => { setQrUrl(null); setQrLoading(false); }}
               aria-label="Close"
-            >
-              ✕
-            </button>
+            >✕</button>
 
             <p className="dc-modal-title">Scan to Download</p>
 
@@ -575,11 +612,9 @@ export default function DownloadComponents({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={qrUrl} alt="QR code for download" />
                 </div>
-
                 <span className={`dc-modal-timer${timeLeft !== null && timeLeft < 60 ? " dc-modal-timer--warning" : ""}`}>
                   Expires in {timeLeft !== null ? formatTime(timeLeft) : "--:--"}
                 </span>
-
                 <span className="dc-modal-hint">
                   {"Open your phone camera and point\nit at the QR code to download\nyour photo strip as a PNG."}
                 </span>

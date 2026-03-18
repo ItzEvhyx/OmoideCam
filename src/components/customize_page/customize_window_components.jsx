@@ -385,6 +385,7 @@ export default function CustomizeWindowComponent() {
             bgSrc={activeBgSrc}
             footerText={footerText}
             cols={layoutCols}
+            selectedSticker={selectedSticker}
             disabled={uploading}
           />
         </div>
