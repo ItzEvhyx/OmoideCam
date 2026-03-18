@@ -94,7 +94,7 @@ function drawFilter(ctx, lm, W, H, filterId, filterImgRef) {
     const imgH  = imgW / ar;
     const anchor = filterId === "grad"   ? 0.80
                  : filterId === "cowboy" ? 0.65
-                 : 0.65; // pirate — lower
+                 : 0.50; // pirate — lower
     const cy = foreheadY - imgH * anchor;
     place(faceCx, cy + imgH / 2, imgW, imgH);
 
@@ -453,7 +453,7 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
         @media (max-width: 600px) {
           .lp-window { max-width: 100%; border-radius: 10px; }
           .lp-main { flex-direction: column; gap: 10px; }
-          .lp-viewport { aspect-ratio: 4 / 3; width: 100%; }
+          .lp-viewport { aspect-ratio: 3 / 4; width: 100%; }
           .lp-layout-panel { width: 100%; flex-direction: row; align-items: center; gap: 8px; }
           .lp-layout-title { writing-mode: horizontal-tb; font-size: 0.38rem; flex-shrink: 0; }
           .lp-strip { flex: 1; flex-direction: row; }
