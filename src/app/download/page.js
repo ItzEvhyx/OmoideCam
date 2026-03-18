@@ -68,15 +68,18 @@ async function compositeStrip({ photos, cols, footerText }) {
 // ── Fetch each signed Cloudinary URL through the proxy → blob URL ─────────────
 async function proxifyUrls(signedUrls) {
   return Promise.all(
-    signedUrls.map(async (url) => {
-      // Use POST so the signed URL goes in the body — avoids query string
-      // encoding issues with Cloudinary's signature params (? & = chars)
+    signedUrls.map(async (url, i) => {
       const res = await fetch("/api/proxy-download", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ url }),
       });
-      if (!res.ok) throw new Error(`Failed to fetch photo (${res.status})`);
+      if (!res.ok) {
+        // Log the actual error body so we can see what's wrong
+        const errText = await res.text().catch(() => "no body");
+        console.error(`❌ Proxy failed for photo ${i + 1}:`, res.status, errText);
+        throw new Error(`Photo ${i + 1} failed (${res.status}): ${errText}`);
+      }
       const blob = await res.blob();
       return URL.createObjectURL(blob);
     })
@@ -118,25 +121,32 @@ function DownloadPageInner() {
       // Step 1: fetch all photos through proxy → blob URLs (no CORS)
       blobUrls = await proxifyUrls(signedUrls);
 
-      // Step 2: composite onto canvas
+      // Step 2: composite onto canvas — must complete before revoking blob URLs
       const blob = await compositeStrip({
         photos:     blobUrls,
         cols,
         footerText,
       });
 
-      // Step 3: trigger download
+      // Step 3: revoke blob URLs NOW — canvas is done with them
+      blobUrls.forEach((u) => URL.revokeObjectURL(u));
+      blobUrls = [];
+
+      // Step 4: trigger download
       const url = URL.createObjectURL(blob);
       const a   = document.createElement("a");
       a.href    = url;
       a.download = "omoidecam_strip.png";
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
+
     } catch (err) {
+      // Only revoke on error — on success they're already cleared above
+      blobUrls.forEach((u) => URL.revokeObjectURL(u));
       setError("Download failed: " + err.message);
     } finally {
-      // Clean up all intermediate blob URLs
-      blobUrls.forEach((u) => URL.revokeObjectURL(u));
       setCompositing(false);
     }
   }
