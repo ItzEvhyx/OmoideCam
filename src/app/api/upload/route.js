@@ -3,10 +3,9 @@ import cloudinary from "@/lib/cloudinary";
 
 export async function POST(req) {
   try {
-    // ── Verify credentials are loaded ────────────────────────────────────────
-    const cloudName  = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
-    const apiKey     = process.env.CLOUDINARY_API_KEY;
-    const apiSecret  = process.env.CLOUDINARY_API_SECRET;
+    const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+    const apiKey    = process.env.CLOUDINARY_API_KEY;
+    const apiSecret = process.env.CLOUDINARY_API_SECRET;
 
     if (!cloudName || !apiKey || !apiSecret) {
       console.error("❌ Missing Cloudinary env vars:", {
@@ -20,6 +19,9 @@ export async function POST(req) {
       );
     }
 
+    // Configure inside the handler — ensures env vars are loaded at request time
+    cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret });
+
     const { photos } = await req.json();
 
     if (!photos?.length) {
@@ -30,7 +32,6 @@ export async function POST(req) {
 
     const uploads = await Promise.all(
       photos.map((dataUrl, i) => {
-        // Validate it's actually a data URL before sending
         if (!dataUrl?.startsWith("data:")) {
           throw new Error(`Photo ${i + 1} is not a valid data URL`);
         }
@@ -50,10 +51,8 @@ export async function POST(req) {
     return NextResponse.json({ success: true, results });
 
   } catch (err) {
-    // Log the full error so it appears in your terminal / Vercel logs
     console.error("❌ Upload route error:", err?.message ?? err);
     console.error("❌ Full error:", JSON.stringify(err, null, 2));
-
     return NextResponse.json(
       { success: false, error: err?.message ?? "Unknown upload error" },
       { status: 500 }
