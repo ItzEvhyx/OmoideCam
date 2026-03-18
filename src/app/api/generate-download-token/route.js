@@ -27,7 +27,14 @@ export async function POST(req) {
     }
 
     const redis     = getRedis();
-    const expiresAt = Math.floor(Date.now() / 1000) + 600; // 10 min TTL
+    const expiresAt = Math.floor(Date.now() / 1000) + 600;
+
+    // Re-configure Cloudinary inside the handler to ensure env vars are loaded
+    cloudinary.config({
+      cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
+      api_key:    process.env.CLOUDINARY_API_KEY,
+      api_secret: process.env.CLOUDINARY_API_SECRET,
+    }); // 10 min TTL
 
     const signedUrls = publicIds.map((publicId) => {
       // Build transformation as array of objects — NOT a comma-separated string.
