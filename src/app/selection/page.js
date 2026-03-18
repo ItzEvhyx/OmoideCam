@@ -44,18 +44,18 @@ export default function SelectionPage() {
   return (
     <>
       <style>{`
-.sel-page {
-          position: fixed;
-          inset: 0;
+        /* ── Page: natural flow so tall content scrolls instead of clipping ── */
+        .sel-page {
+          position: relative;
+          min-height: 100vh;
+          width: 100%;
           display: flex;
           flex-direction: column;
           align-items: center;
-          justify-content: center;
-          overflow-y: auto;
+          /* Don't use justify-content:center here — it pushes content off the
+             top when the child is taller than the viewport */
           overflow-x: hidden;
-          scrollbar-width: none;
         }
-        .sel-page::-webkit-scrollbar { display: none; }
 
         @keyframes pagePopIn {
           0%   { opacity: 0; transform: scale(0.92); }
@@ -63,7 +63,7 @@ export default function SelectionPage() {
           100% { opacity: 1; transform: scale(1); }
         }
 
-        /* Fixed deco layer behind everything */
+        /* Deco layer stays fixed so it always fills the screen */
         .sel-deco-layer {
           position: fixed;
           top: 0;
@@ -104,17 +104,17 @@ export default function SelectionPage() {
           .sel-deco { opacity: 0.4; }
         }
 
+        /* Content layer scrolls with the page */
         .sel-content-layer {
           position: relative;
           z-index: 1;
           width: 100%;
-          min-height: 100%;
+          /* Vertical padding so content never touches the viewport edge */
+          padding: clamp(32px, 5vh, 64px) 0 clamp(40px, 6vh, 80px);
+          box-sizing: border-box;
           display: flex;
           flex-direction: column;
           align-items: center;
-          justify-content: center;
-          padding: 32px 0 32px 0;
-          box-sizing: border-box;
           animation: pagePopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
         }
 
@@ -148,7 +148,7 @@ export default function SelectionPage() {
       `}</style>
 
       <main className="sel-page">
-        {/* Decorations — fixed layer always visible */}
+        {/* Fixed decorations layer */}
         <div className="sel-deco-layer">
           {decorations.map((d, i) => (
             <Image
@@ -158,15 +158,15 @@ export default function SelectionPage() {
               width={d.size}
               height={d.size}
               className={`sel-deco sel-deco-animated${d.flip ? " flipped" : ""}`}
-             style={Object.assign({
-              top: d.top,
-              left: d.left,
-              width: d.size,
-              height: d.size,
-              animationDuration: `${d.duration}s`,
-              animationDelay: `${d.delay}s`,
-            }, { "--dist": `-${d.distance}px` })}
-            />  
+              style={Object.assign({
+                top: d.top,
+                left: d.left,
+                width: d.size,
+                height: d.size,
+                animationDuration: `${d.duration}s`,
+                animationDelay: `${d.delay}s`,
+              }, { "--dist": `-${d.distance}px` })}
+            />
           ))}
         </div>
 

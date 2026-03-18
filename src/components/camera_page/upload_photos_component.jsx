@@ -16,6 +16,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
 
   const firstEmpty = photos.findIndex((p) => p === null);
   const isFull = firstEmpty === -1;
+  const remaining = photos.filter((p) => p === null).length;
 
   function handleUploadClick() {
     if (isFull) return;
@@ -23,21 +24,19 @@ export default function UploadPhotosComponent({ layout, onBack }) {
   }
 
   function handleFileChange(e) {
-    const files = Array.from(e.target.files ?? []);
-    if (!files.length) return;
+    // Always single-select — one file per picker open, fills the next empty slot
+    const file = e.target.files?.[0];
+    if (!file) return;
 
     setPhotos((prev) => {
       const next = [...prev];
-      let emptyIdx = next.findIndex((p) => p === null);
-      for (const file of files) {
-        if (emptyIdx === -1) break;
-        const url = URL.createObjectURL(file);
-        next[emptyIdx] = url;
-        emptyIdx = next.findIndex((p) => p === null);
-      }
+      const emptyIdx = next.findIndex((p) => p === null);
+      if (emptyIdx === -1) return prev;
+      next[emptyIdx] = URL.createObjectURL(file);
       return next;
     });
 
+    // Reset so the same file can be picked again if needed
     e.target.value = "";
   }
 
@@ -54,7 +53,6 @@ export default function UploadPhotosComponent({ layout, onBack }) {
   async function handleConfirm() {
     if (!isFull) return;
 
-    // Convert all object URLs to base64 data URLs so they survive navigation
     const dataUrls = await Promise.all(
       photos.map((src) =>
         new Promise((resolve) => {
@@ -67,7 +65,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
             canvas.getContext("2d").drawImage(img, 0, 0);
             resolve(canvas.toDataURL("image/jpeg", 0.92));
           };
-          img.onerror = () => resolve(src); // fallback — keep original
+          img.onerror = () => resolve(src);
           img.src = src;
         })
       )
@@ -88,6 +86,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 
+        /* ── Outer window ── */
         .up-window {
           background: #cdd6f0;
           border-radius: 14px;
@@ -97,7 +96,10 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           overflow: hidden;
           display: flex;
           flex-direction: column;
-          width: clamp(340px, 70vw, 720px);
+          /* Width: fluid between 300px and 720px */
+          width: clamp(300px, 88vw, 720px);
+          /* Height: never taller than viewport, internal content scrolls */
+          max-height: 90vh;
           animation: upPopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
         }
 
@@ -107,6 +109,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           100% { opacity: 1; transform: scale(1); }
         }
 
+        /* ── Title bar ── */
         .up-titlebar {
           background: #8198ed;
           padding: 8px 10px;
@@ -143,18 +146,32 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           flex-shrink: 0;
         }
 
+        /* ── Scrollable body ── */
         .up-body {
           background: #EFEFFF;
           display: flex;
           flex-direction: row;
-          align-items: stretch;
+          align-items: flex-start;
           padding: clamp(12px, 2vw, 20px);
-          gap: clamp(14px, 2.5vw, 28px);
+          gap: clamp(12px, 2vw, 24px);
+          /* This is the part that scrolls when content overflows */
+          overflow-y: auto;
+          overflow-x: hidden;
+          flex: 1;
+          min-height: 0;
+          scrollbar-width: thin;
+          scrollbar-color: #8198ed #d4dcf7;
         }
 
+        .up-body::-webkit-scrollbar       { width: 6px; }
+        .up-body::-webkit-scrollbar-track { background: #d4dcf7; border-radius: 999px; }
+        .up-body::-webkit-scrollbar-thumb { background: #8198ed; border-radius: 999px; }
+
+        /* ── Drop zone — no fixed min-height, just flexible ── */
         .up-drop-zone {
           flex: 1;
-          min-height: clamp(180px, 28vw, 300px);
+          /* Minimum height: enough to feel clickable, but not page-consuming */
+          min-height: clamp(120px, 22vw, 220px);
           background: #dde4f8;
           border: 3px dashed #8198ed;
           border-radius: 10px;
@@ -162,10 +179,12 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: clamp(8px, 1.2vw, 14px);
+          gap: clamp(6px, 1vw, 12px);
           cursor: pointer;
           transition: background 0.15s, border-color 0.15s, transform 0.15s;
           user-select: none;
+          /* Align with preview grid top */
+          align-self: stretch;
         }
 
         .up-drop-zone:hover:not(.up-drop-zone--full) {
@@ -183,14 +202,14 @@ export default function UploadPhotosComponent({ layout, onBack }) {
         .up-drop-icon { image-rendering: pixelated; opacity: 0.9; }
 
         .up-drop-label {
-          font-size: clamp(0.55rem, 1.6vw, 0.9rem);
+          font-size: clamp(0.5rem, 1.5vw, 0.9rem);
           color: #5b7fcb;
           letter-spacing: 2px;
           text-align: center;
         }
 
         .up-drop-hint {
-          font-size: clamp(0.28rem, 0.75vw, 0.42rem);
+          font-size: clamp(0.26rem, 0.7vw, 0.42rem);
           color: #8792c4;
           letter-spacing: 1px;
           text-align: center;
@@ -198,17 +217,19 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           white-space: pre-line;
         }
 
+        /* ── Right preview column ── */
         .up-right {
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: clamp(8px, 1.2vw, 14px);
+          gap: clamp(6px, 1vw, 12px);
           flex-shrink: 0;
-          width: clamp(130px, 22vw, 210px);
+          /* Width scales with viewport, never too wide */
+          width: clamp(110px, 28vw, 210px);
         }
 
         .up-preview-title {
-          font-size: clamp(0.45rem, 1.3vw, 0.72rem);
+          font-size: clamp(0.4rem, 1.2vw, 0.72rem);
           color: #5b7fcb;
           letter-spacing: 2px;
           margin: 0;
@@ -256,6 +277,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
 
         .up-remove-btn:hover { background: #ff4444; transform: scale(1.15); }
 
+        /* ── Actions bar — always pinned at bottom ── */
         .up-actions {
           display: flex;
           flex-direction: row;
@@ -265,6 +287,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           background: #EFEFFF;
           border-top: 2px solid #d4dcf7;
           gap: clamp(8px, 1.5vw, 16px);
+          flex-shrink: 0;
         }
 
         .up-btn-portal {
@@ -295,9 +318,9 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           background: #a8b8ed;
           border: none;
           cursor: pointer;
-          padding: clamp(8px, 1.2vw, 12px) clamp(14px, 2vw, 22px);
+          padding: clamp(8px, 1.2vw, 12px) clamp(12px, 1.8vw, 22px);
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.5rem, 1.3vw, 0.82rem);
+          font-size: clamp(0.48rem, 1.2vw, 0.82rem);
           color: #ffffff;
           letter-spacing: 2px;
           clip-path: polygon(
@@ -324,9 +347,9 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           background: #8198ed;
           border: none;
           cursor: pointer;
-          padding: clamp(8px, 1.2vw, 12px) clamp(14px, 2vw, 22px);
+          padding: clamp(8px, 1.2vw, 12px) clamp(12px, 1.8vw, 22px);
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.5rem, 1.3vw, 0.82rem);
+          font-size: clamp(0.48rem, 1.2vw, 0.82rem);
           color: #ffffff;
           letter-spacing: 2px;
           clip-path: polygon(
@@ -352,9 +375,32 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           box-shadow: 2px 2px 0px #5b6fbc;
         }
 
-        @media (max-width: 580px) {
-          .up-body { flex-direction: column; }
-          .up-right { width: 100%; }
+        /* ── Mobile: stack drop zone above preview ── */
+        @media (max-width: 520px) {
+          .up-window {
+            /* Use full screen height on mobile */
+            max-height: 96vh;
+            width: 96vw;
+          }
+
+          .up-body {
+            flex-direction: column;
+            align-items: stretch;
+          }
+
+          .up-drop-zone {
+            min-height: clamp(100px, 30vw, 160px);
+            align-self: auto;
+          }
+
+          .up-right {
+            width: 100%;
+          }
+
+          /* Make preview grid show slots side by side on mobile */
+          .up-preview-grid {
+            /* cols already set inline via style prop */
+          }
         }
       `}</style>
 
@@ -362,12 +408,12 @@ export default function UploadPhotosComponent({ layout, onBack }) {
         ref={fileInputRef}
         type="file"
         accept="image/*"
-        multiple
         style={{ display: "none" }}
         onChange={handleFileChange}
       />
 
       <div className="up-window">
+        {/* Title bar */}
         <div className="up-titlebar">
           <span className="up-titlebar-title">upload.exe</span>
           <div className="up-titlebar-buttons">
@@ -377,7 +423,9 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           </div>
         </div>
 
+        {/* Scrollable body */}
         <div className="up-body">
+          {/* Drop zone */}
           <div
             className={`up-drop-zone${isFull ? " up-drop-zone--full" : ""}`}
             onClick={handleUploadClick}
@@ -385,8 +433,8 @@ export default function UploadPhotosComponent({ layout, onBack }) {
             <Image
               src="/assets/icons/upload_icon.png"
               alt="Upload"
-              width={72}
-              height={72}
+              width={clampIconSize()}
+              height={clampIconSize()}
               className="up-drop-icon"
               style={{ imageRendering: "pixelated" }}
             />
@@ -398,6 +446,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
             </p>
           </div>
 
+          {/* Preview strip */}
           <div className="up-right">
             <p className="up-preview-title">Preview</p>
 
@@ -431,6 +480,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           </div>
         </div>
 
+        {/* Actions — pinned to bottom */}
         <div className="up-actions">
           <div className="up-btn-portal">
             <button className="up-back-btn" onClick={onBack}>
@@ -450,4 +500,13 @@ export default function UploadPhotosComponent({ layout, onBack }) {
       </div>
     </>
   );
+}
+
+// Helper: returns a reasonable icon size without CSS clamp in JSX prop
+function clampIconSize() {
+  if (typeof window === "undefined") return 56;
+  const vw = window.innerWidth;
+  if (vw < 400) return 40;
+  if (vw < 640) return 52;
+  return 64;
 }

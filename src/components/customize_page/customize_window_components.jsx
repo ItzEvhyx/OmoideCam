@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import Image from "next/image";
 import { getFilteredUrl } from "@/lib/cloudinary_filter";
 import FiltersComponent from "@/components/customize_page/filters_component";
 import FrameBackground, { getBgSrc } from "@/components/customize_page/frame_background";
+import StickerComponents, { StickersOverlay } from "@/components/customize_page/stickers_components";
+import TranslationComponent from "@/components/customize_page/translation_component";
+import DownloadComponents from "@/components/customize_page/download_component";
 
-// CSS filter map for instant client-side preview
+// ── CSS filter map (client-side preview) ─────────────────────────────────────
 const CSS_FILTERS = {
   none:        "",
   al_dente:    "sepia(0.3) saturate(1.4) brightness(1.05) contrast(1.1)",
@@ -27,17 +29,48 @@ const CSS_FILTERS = {
   pixelate:    "contrast(1.2) saturate(1.1)",
 };
 
+// ── Cloudinary transformation strings (used in signed download URLs) ─────────
+// These are the actual Cloudinary effect strings passed to the API route
+const CLOUDINARY_FILTERS = {
+  none:        null,
+  al_dente:    "e_art:al_dente",
+  athena:      "e_art:athena",
+  audrey:      "e_art:audrey",
+  aurora:      "e_art:aurora",
+  daguerre:    "e_art:daguerre",
+  eucalyptus:  "e_art:eucalyptus",
+  fes:         "e_art:fes",
+  frost:       "e_art:frost",
+  hairspray:   "e_art:hairspray",
+  hokusai:     "e_art:hokusai",
+  grayscale:   "e_grayscale",
+  sepia:       "e_sepia",
+  blur:        "e_blur:300",
+  sharpen:     "e_sharpen:100",
+  pixelate:    "e_pixelate:8",
+};
+
+const FOOTER_LABELS = {
+  en:  "OmoideCam",
+  ko:  "오모이드캠",
+  zh:  "思忆相机",
+  ja:  "おもいでカメラ",
+  bay: "ᜂᜋᜓᜁᜇᜒᜃ᜔ᜀᜋ᜔",
+};
+
 export default function CustomizeWindowComponent() {
   const searchParams = useSearchParams();
 
   const layoutCols   = parseInt(searchParams.get("cols")   || "1");
   const layoutPhotos = parseInt(searchParams.get("photos") || "4");
 
-  const [rawPhotos,        setRawPhotos]        = useState([]);
-  const [cloudinaryPhotos, setCloudinaryPhotos] = useState([]);
-  const [selectedFilter,   setSelectedFilter]   = useState("none");
-  const [selectedBg,       setSelectedBg]       = useState(null);
-  const [uploading,        setUploading]         = useState(true);
+  const [rawPhotos,           setRawPhotos]           = useState([]);
+  const [cloudinaryPhotos,    setCloudinaryPhotos]    = useState([]);
+  const [selectedFilter,      setSelectedFilter]      = useState("none");
+  const [selectedBg,          setSelectedBg]          = useState(null);
+  const [selectedSticker,     setSelectedSticker]     = useState(null);
+  const [selectedTranslation, setSelectedTranslation] = useState("en");
+  const [uploading,           setUploading]           = useState(true);
 
   useEffect(() => {
     const raw = JSON.parse(sessionStorage.getItem("omoidecam_photos") ?? "[]");
@@ -59,16 +92,12 @@ export default function CustomizeWindowComponent() {
     return rawPhotos[idx] ?? (cloud?.secureUrl ?? null);
   }
 
-  const cssFilter       = CSS_FILTERS[selectedFilter] ?? "";
-  const slots           = Array.from({ length: layoutPhotos }, (_, i) => getSlotUrl(i));
-  const previewPublicId = cloudinaryPhotos[0]?.publicId ?? null;
-
-  // Resolve the selected background image src for the strip
-  const activeBgSrc = selectedBg ? getBgSrc(selectedBg) : null;
-
-  async function handleDownload() {
-    console.log("Download — filter:", selectedFilter, "bg:", selectedBg);
-  }
+  const cssFilter        = CSS_FILTERS[selectedFilter] ?? "";
+  const cloudinaryFilter = CLOUDINARY_FILTERS[selectedFilter] ?? null;
+  const slots            = Array.from({ length: layoutPhotos }, (_, i) => getSlotUrl(i));
+  const previewPublicId  = cloudinaryPhotos[0]?.publicId ?? null;
+  const activeBgSrc      = selectedBg ? getBgSrc(selectedBg) : null;
+  const footerText       = FOOTER_LABELS[selectedTranslation] ?? "OmoideCam";
 
   return (
     <>
@@ -77,12 +106,12 @@ export default function CustomizeWindowComponent() {
 
         .cw-page {
           width: 100%;
-          min-height: 100vh;
           display: flex;
           flex-direction: row;
-          align-items: flex-start;
+          align-items: stretch;
           font-family: 'Press Start 2P', monospace;
           animation: cwFadeIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+          min-height: 100vh;
         }
 
         @keyframes cwFadeIn {
@@ -103,13 +132,17 @@ export default function CustomizeWindowComponent() {
           flex-direction: column;
           align-items: center;
           justify-content: space-between;
-          padding: clamp(20px, 3vw, 36px) clamp(16px, 2.5vw, 28px);
-          gap: clamp(12px, 1.8vw, 20px);
+          padding: clamp(16px, 2.5vw, 32px) clamp(14px, 2vw, 24px);
+          gap: clamp(10px, 1.5vw, 18px);
           background: transparent;
           border-right: 2px solid rgba(129, 152, 237, 0.2);
           box-sizing: border-box;
-          overflow: hidden;
+          overflow-y: auto;
+          overflow-x: hidden;
+          scrollbar-width: none;
         }
+
+        .cw-left::-webkit-scrollbar { display: none; }
 
         .cw-preview-label {
           font-size: clamp(0.9rem, 2.5vw, 1.6rem);
@@ -126,21 +159,21 @@ export default function CustomizeWindowComponent() {
           align-items: center;
           justify-content: center;
           width: 100%;
-          min-height: 0;
+          min-height: 120px;
         }
 
-        /* Strip — white by default, background image applied when chosen */
         .cw-strip {
           display: flex;
           flex-direction: column;
-          width: min(54%, 190px);
+          width: clamp(100px, 52%, 185px);
           background: #ffffff;
           background-size: cover;
           background-position: center;
-          padding: clamp(4px, 0.6vw, 7px) clamp(4px, 0.6vw, 7px) 0 clamp(4px, 0.6vw, 7px);
+          padding: clamp(4px, 0.6vw, 7px) clamp(4px, 0.6vw, 7px) 0;
           gap: clamp(2px, 0.3vw, 4px);
           box-shadow: 0 6px 28px rgba(100,120,190,0.25), 0 2px 8px rgba(0,0,0,0.1);
           transition: background-image 0.3s;
+          overflow: hidden;
         }
 
         .cw-strip-grid {
@@ -173,82 +206,50 @@ export default function CustomizeWindowComponent() {
           transition: filter 0.3s ease;
         }
 
-        /* Thick polaroid footer */
         .cw-strip-footer {
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: clamp(14px, 2.2vw, 28px) 0 clamp(10px, 1.6vw, 20px);
+          padding: clamp(12px, 2vw, 26px) 0 clamp(8px, 1.4vw, 18px);
           flex-shrink: 0;
         }
 
         .cw-strip-footer-text {
-          font-size: clamp(0.3rem, 0.7vw, 0.5rem);
+          font-size: clamp(0.28rem, 0.65vw, 0.48rem);
           color: #8198ed;
           letter-spacing: clamp(2px, 0.4vw, 5px);
           white-space: nowrap;
           text-align: center;
           opacity: 0.8;
-        }
-
-        /* Download button */
-        .cw-download-portal {
-          background: #ffffff;
-          clip-path: polygon(
-            6px 0%, calc(100% - 6px) 0%, 100% 6px,
-            100% calc(100% - 6px), calc(100% - 6px) 100%,
-            6px 100%, 0% calc(100% - 6px), 0% 6px
-          );
-          padding: 5px;
-          width: 100%;
-          display: block;
-          flex-shrink: 0;
-        }
-
-        @keyframes cwBtnPop {
-          0%   { transform: scale(1); }
-          40%  { transform: scale(0.88); }
-          70%  { transform: scale(1.1); }
-          100% { transform: scale(1); }
-        }
-
-        .cw-download-portal:active { animation: cwBtnPop 0.22s ease-out forwards; }
-
-        .cw-download-btn {
-          width: 100%;
-          background: #8198ed;
-          border: none;
-          cursor: pointer;
-          padding: clamp(10px, 1.4vw, 16px);
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.6rem, 1.5vw, 1rem);
-          color: #ffffff;
-          letter-spacing: 2px;
-          clip-path: polygon(
-            5px 0%, calc(100% - 5px) 0%, 100% 5px,
-            100% calc(100% - 5px), calc(100% - 5px) 100%,
-            5px 100%, 0% calc(100% - 5px), 0% 5px
-          );
-          box-shadow: 4px 4px 0px #5b6fbc, 8px 8px 0px rgba(91,111,188,0.25);
-          transition: background 0.08s, transform 0.08s, box-shadow 0.08s;
-          text-align: center;
+          transition: font-size 0.2s, font-weight 0.2s, letter-spacing 0.2s;
         }
 
-        .cw-download-btn:hover {
-          background: #7088e0;
-          transform: translate(-1px, -1px);
-          box-shadow: 5px 5px 0px #5b6fbc;
+        .cw-strip-footer-text--cjk {
+          font-family: 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', sans-serif;
+          font-size: clamp(0.55rem, 1.2vw, 0.85rem);
+          font-weight: 700;
+          letter-spacing: clamp(1px, 0.2vw, 3px);
+          opacity: 1;
+        }
+
+        .cw-strip-footer-text--bay {
+          font-family: 'Noto Sans Tagalog', sans-serif;
+          font-size: clamp(0.6rem, 1.3vw, 0.95rem);
+          font-weight: 700;
+          letter-spacing: clamp(1px, 0.15vw, 2px);
+          opacity: 1;
         }
 
         /* ════════════════════════════════════════════════════
-           RIGHT — 60%, #EFEFFF, internal scroll
+           RIGHT — 60%, #EFEFFF, sticky + internal scroll
         ════════════════════════════════════════════════════ */
         .cw-right {
           flex: 1;
           min-width: 0;
-          height: 100vh;
           position: sticky;
           top: 0;
+          height: 100vh;
           overflow-y: auto;
           overflow-x: hidden;
           padding: clamp(20px, 3vw, 36px) clamp(20px, 3.5vw, 48px) clamp(40px, 5vw, 60px);
@@ -265,7 +266,6 @@ export default function CustomizeWindowComponent() {
         .cw-right::-webkit-scrollbar-track   { background: #d4dcf7; border-radius: 999px; }
         .cw-right::-webkit-scrollbar-thumb   { background: #8198ed; border-radius: 999px; }
 
-        /* Section title */
         .cw-section-title {
           font-size: clamp(0.9rem, 2.5vw, 1.6rem);
           color: #8198ed;
@@ -274,7 +274,6 @@ export default function CustomizeWindowComponent() {
           text-shadow: 0 3px 0px #c4d0f8;
         }
 
-        /* Sync notice */
         .cw-upload-notice {
           display: flex;
           flex-direction: row;
@@ -297,25 +296,33 @@ export default function CustomizeWindowComponent() {
 
         @keyframes cwSpin { to { transform: rotate(360deg); } }
 
-        /* Mobile */
-        @media (max-width: 640px) {
-          .cw-page  { flex-direction: column; }
-          .cw-left  {
+        /* ════════════════════════════════════════════════════
+           MOBILE
+        ════════════════════════════════════════════════════ */
+        @media (max-width: 768px) {
+          .cw-page { flex-direction: column; }
+
+          .cw-left {
             width: 100%;
             position: static;
-            height: auto;
-            border-right: none;
-            border-bottom: 2px solid rgba(129,152,237,0.2);
-            overflow: visible;
-          }
-          .cw-strip-outer { padding: 20px 0; }
-          .cw-strip        { width: clamp(120px, 48%, 200px); }
-          .cw-right {
-            width: 100%;
             height: auto;
             min-height: unset;
+            border-right: none;
+            border-bottom: 2px solid rgba(129, 152, 237, 0.2);
+            overflow: visible;
+            padding: clamp(16px, 4vw, 28px) clamp(16px, 5vw, 28px);
+          }
+
+          .cw-strip-outer { min-height: unset; padding: 16px 0 8px; }
+          .cw-strip        { width: clamp(130px, 44vw, 210px); }
+
+          .cw-right {
+            width: 100%;
             position: static;
+            height: auto;
             overflow-y: visible;
+            min-height: unset;
+            padding: clamp(20px, 5vw, 32px) clamp(16px, 5vw, 28px) 48px;
           }
         }
       `}</style>
@@ -329,7 +336,10 @@ export default function CustomizeWindowComponent() {
           <div className="cw-strip-outer">
             <div
               className="cw-strip"
-              style={activeBgSrc ? { backgroundImage: `url(${activeBgSrc})` } : {}}
+              style={{
+                ...(activeBgSrc ? { backgroundImage: `url(${activeBgSrc})` } : {}),
+                position: "relative",
+              }}
             >
               <div
                 className="cw-strip-grid"
@@ -353,17 +363,30 @@ export default function CustomizeWindowComponent() {
                 ))}
               </div>
 
+              <StickersOverlay selectedSticker={selectedSticker} />
+
               <div className="cw-strip-footer">
-                <span className="cw-strip-footer-text">OmoideCam</span>
+                <span className={`cw-strip-footer-text${
+                  ["ko","zh","ja"].includes(selectedTranslation) ? " cw-strip-footer-text--cjk" :
+                  selectedTranslation === "bay" ? " cw-strip-footer-text--bay" : ""
+                }`}>
+                  {footerText}
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="cw-download-portal">
-            <button className="cw-download-btn" onClick={handleDownload}>
-              Download
-            </button>
-          </div>
+          {/* DownloadComponents — PNG download + QR */}
+          <DownloadComponents
+            cloudinaryPhotos={cloudinaryPhotos}
+            rawPhotos={rawPhotos}
+            selectedFilter={cloudinaryFilter}
+            cssFilter={cssFilter}
+            bgSrc={activeBgSrc}
+            footerText={footerText}
+            cols={layoutCols}
+            disabled={uploading}
+          />
         </div>
 
         {/* ══ RIGHT — scrollable sections ══ */}
@@ -376,30 +399,26 @@ export default function CustomizeWindowComponent() {
             </div>
           )}
 
-          {/* Filters */}
           <FiltersComponent
             selectedFilter={selectedFilter}
             onFilterSelect={setSelectedFilter}
             userPhotoPublicId={previewPublicId}
           />
 
-          {/* Background — uses FrameBackground, drives the strip bg */}
           <FrameBackground
             selectedBg={selectedBg}
             onBgSelect={setSelectedBg}
           />
 
-          {/* Stickers stub */}
-          <div>
-            <h2 className="cw-section-title">Stickers</h2>
-            {/* StickersComponent goes here */}
-          </div>
+          <StickerComponents
+            selectedSticker={selectedSticker}
+            onStickerSelect={setSelectedSticker}
+          />
 
-          {/* Translation stub */}
-          <div>
-            <h2 className="cw-section-title">Translation</h2>
-            {/* TranslationComponent goes here */}
-          </div>
+          <TranslationComponent
+            selectedTranslation={selectedTranslation}
+            onTranslationSelect={setSelectedTranslation}
+          />
 
         </div>
       </div>

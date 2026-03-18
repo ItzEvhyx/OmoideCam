@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 
 const LAYOUTS = [
   { id: "2x6-2", label: "2x6", sublabel: "2 PHOTO", cols: 1, photos: 2 },
@@ -41,13 +41,32 @@ function StripPreview({ layout, focus }) {
 
 export default function StripLayout({ onSelect, onBack }) {
   const [focusIdx, setFocusIdx] = useState(0);
+  const scrollRef  = useRef(null);
+  const isScrolling = useRef(false);
 
   const canPrev = focusIdx > 0;
   const canNext = focusIdx < LAYOUTS.length - 1;
-
-  const prev = focusIdx > 0 ? LAYOUTS[focusIdx - 1] : null;
   const curr = LAYOUTS[focusIdx];
-  const next = focusIdx < LAYOUTS.length - 1 ? LAYOUTS[focusIdx + 1] : null;
+
+  // Scroll the snap container to a given index programmatically (buttons)
+  const scrollToIdx = useCallback((idx) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    isScrolling.current = true;
+    el.scrollTo({ left: el.offsetWidth * idx, behavior: "smooth" });
+    setFocusIdx(idx);
+    // Release lock after scroll animation (~400ms)
+    setTimeout(() => { isScrolling.current = false; }, 420);
+  }, []);
+
+  // When user swipes, update focusIdx to the snapped item
+  function handleScroll() {
+    if (isScrolling.current) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const idx = Math.round(el.scrollLeft / el.offsetWidth);
+    if (idx !== focusIdx) setFocusIdx(idx);
+  }
 
   return (
     <>
@@ -85,7 +104,6 @@ export default function StripLayout({ onSelect, onBack }) {
           text-align: center;
         }
 
-        /* ── Carousel viewport ── */
         .sl-carousel {
           width: 100%;
           display: flex;
@@ -96,7 +114,6 @@ export default function StripLayout({ onSelect, onBack }) {
           position: relative;
         }
 
-        /* Nav buttons */
         .sl-nav-btn {
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(1rem, 2.5vw, 1.8rem);
@@ -115,6 +132,7 @@ export default function StripLayout({ onSelect, onBack }) {
           flex-shrink: 0;
           line-height: 1;
           z-index: 10;
+          margin: 0 clamp(8px, 1.5vw, 20px);
         }
 
         .sl-nav-btn:hover:not(:disabled) {
@@ -133,52 +151,34 @@ export default function StripLayout({ onSelect, onBack }) {
           box-shadow: none;
         }
 
-        /* ── The three-slot stage ── */
         .sl-stage {
+          /* Snap scroll container */
           display: flex;
           flex-direction: row;
           align-items: center;
-          justify-content: center;
-          /* clips the peeking side strips */
-          overflow: hidden;
-          width: clamp(220px, 55vw, 620px);
+          overflow-x: scroll;
+          overflow-y: hidden;
+          scroll-snap-type: x mandatory;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          width: clamp(260px, 70vw, 760px);
           position: relative;
           padding: 12px 0 16px 0;
+          gap: 0;
+          /* Smooth momentum on iOS */
+          scroll-behavior: smooth;
         }
 
-        /* Peek slots — left and right, clipped to ~50% */
-        .sl-peek-slot {
-          flex-shrink: 0;
-          /* peek slot is half the focus width visually */
-          width: clamp(40px, 7vw, 80px);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          opacity: 0.45;
-          transition: opacity 0.2s;
-          overflow: hidden;
-          /* clips the strip so only half is visible */
-          position: relative;
-        }
+        .sl-stage::-webkit-scrollbar { display: none; }
 
-        .sl-peek-slot--left {
-          /* show right half of left strip */
-          justify-content: flex-end;
-        }
-
-        .sl-peek-slot--right {
-          /* show left half of right strip */
-          justify-content: flex-start;
-        }
-
-        /* Focus slot */
-        .sl-focus-slot {
-          flex: 1;
+        /* Each full-width snap slide */
+        .sl-snap-slide {
+          flex: 0 0 100%;
+          scroll-snap-align: center;
           display: flex;
           flex-direction: column;
           align-items: center;
           gap: 8px;
-          flex-shrink: 0;
         }
 
         /* ── Strip paper ── */
@@ -191,7 +191,6 @@ export default function StripLayout({ onSelect, onBack }) {
           transition: box-shadow 0.2s, transform 0.2s;
         }
 
-        /* Focus — full size, strong shadow */
         .strip-paper--focus {
           animation: focusPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
           width: clamp(100px, 14vw, 180px);
@@ -200,12 +199,10 @@ export default function StripLayout({ onSelect, onBack }) {
             0 2px 8px rgba(0,0,0,0.10);
         }
 
-        /* Wide (4x6) focus */
         .strip-paper--wide.strip-paper--focus {
           width: clamp(190px, 26vw, 340px);
         }
 
-        /* Peek — smaller, faded */
         .strip-paper--peek {
           width: clamp(80px, 12vw, 150px);
           box-shadow: 0 2px 8px rgba(100,120,190,0.12);
@@ -237,8 +234,10 @@ export default function StripLayout({ onSelect, onBack }) {
           overflow: hidden;
         }
 
+        /* ── Thick polaroid footer — matches customize page preview ── */
         .strip-footer-bar {
-          height: clamp(14px, 2.2vw, 26px);
+          /* Generous top padding = the thick white polaroid bottom */
+          padding: clamp(14px, 2.2vw, 28px) 0 clamp(10px, 1.6vw, 20px);
           background: #ffffff;
           flex-shrink: 0;
           display: flex;
@@ -248,10 +247,12 @@ export default function StripLayout({ onSelect, onBack }) {
 
         .strip-footer-text {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.16rem, 0.55vw, 0.34rem);
+          /* Larger, clearly visible text */
+          font-size: clamp(0.28rem, 0.65vw, 0.46rem);
           color: #8198ed;
-          letter-spacing: clamp(0.5px, 0.15vw, 2px);
+          letter-spacing: clamp(1px, 0.3vw, 4px);
           white-space: nowrap;
+          opacity: 0.85;
         }
 
         /* Focus label */
@@ -278,7 +279,7 @@ export default function StripLayout({ onSelect, onBack }) {
           letter-spacing: 1px;
         }
 
-        /* Dot indicators */
+        /* Dots */
         .sl-dots {
           display: flex;
           flex-direction: row;
@@ -299,7 +300,7 @@ export default function StripLayout({ onSelect, onBack }) {
           transform: scale(1.3);
         }
 
-        /* ── Action buttons ── */
+        /* Action buttons */
         .sl-actions {
           display: flex;
           flex-direction: row;
@@ -326,9 +327,7 @@ export default function StripLayout({ onSelect, onBack }) {
           100% { transform: scale(1); }
         }
 
-        .sl-btn-portal:active {
-          animation: slBtnPop 0.22s ease-out forwards;
-        }
+        .sl-btn-portal:active { animation: slBtnPop 0.22s ease-out forwards; }
 
         .sl-back-btn {
           display: flex;
@@ -382,10 +381,6 @@ export default function StripLayout({ onSelect, onBack }) {
           white-space: nowrap;
         }
 
-        .sl-confirm-btn:not(:hover) {
-          /* always enabled visually — layout is always selected (default = first) */
-        }
-
         .sl-confirm-btn:hover {
           background: #7088e0;
           transform: translate(-1px, -1px);
@@ -396,46 +391,37 @@ export default function StripLayout({ onSelect, onBack }) {
       <div className="sl-root">
         <p className="sl-title">Choose Layout</p>
 
-        {/* Carousel */}
         <div className="sl-carousel">
-          {/* Left nav */}
           <button
             className="sl-nav-btn"
-            onClick={() => setFocusIdx(i => Math.max(0, i - 1))}
+            onClick={() => scrollToIdx(Math.max(0, focusIdx - 1))}
             disabled={!canPrev}
           >‹</button>
 
-          {/* Stage: peek left | focus center | peek right */}
-          <div className="sl-stage">
-            {/* Left peek */}
-            <div className="sl-peek-slot sl-peek-slot--left">
-              {prev && <StripPreview layout={prev} focus={false} />}
-            </div>
-
-            {/* Center focus */}
-            <div className="sl-focus-slot">
-              <StripPreview key={focusIdx} layout={curr} focus={true} />
-              <div className="sl-focus-label">
-                <p className="strip-label">{curr.label}</p>
-                <p className="strip-sublabel">{curr.sublabel}</p>
+          {/* Snap-scroll stage — swipeable on mobile, button-driven on desktop */}
+          <div
+            className="sl-stage"
+            ref={scrollRef}
+            onScroll={handleScroll}
+          >
+            {LAYOUTS.map((layout, i) => (
+              <div key={layout.id} className="sl-snap-slide">
+                <StripPreview layout={layout} focus={i === focusIdx} />
+                <div className="sl-focus-label">
+                  <p className="strip-label">{layout.label}</p>
+                  <p className="strip-sublabel">{layout.sublabel}</p>
+                </div>
               </div>
-            </div>
-
-            {/* Right peek */}
-            <div className="sl-peek-slot sl-peek-slot--right">
-              {next && <StripPreview layout={next} focus={false} />}
-            </div>
+            ))}
           </div>
 
-          {/* Right nav */}
           <button
             className="sl-nav-btn"
-            onClick={() => setFocusIdx(i => Math.min(LAYOUTS.length - 1, i + 1))}
+            onClick={() => scrollToIdx(Math.min(LAYOUTS.length - 1, focusIdx + 1))}
             disabled={!canNext}
           >›</button>
         </div>
 
-        {/* Dot indicators */}
         <div className="sl-dots">
           {LAYOUTS.map((_, i) => (
             <div
@@ -447,12 +433,9 @@ export default function StripLayout({ onSelect, onBack }) {
           ))}
         </div>
 
-        {/* Back + Confirm */}
         <div className="sl-actions">
           <div className="sl-btn-portal">
-            <button className="sl-back-btn" onClick={onBack}>
-              ← Back
-            </button>
+            <button className="sl-back-btn" onClick={onBack}>← Back</button>
           </div>
           <div className="sl-btn-portal">
             <button

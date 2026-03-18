@@ -37,18 +37,28 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           text-shadow: 0 3px 0px #c4d0f8;
         }
 
-        /* 5 columns × 2 rows */
+        /* Single horizontally scrollable row */
         .fb-grid {
-          display: grid;
-          grid-template-columns: repeat(5, clamp(66px, 9vw, 116px));
+          display: flex;
+          flex-direction: row;
           gap: clamp(12px, 1.8vw, 22px);
-          width: fit-content;
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding-bottom: 8px;
+          width: 100%;
+          scrollbar-width: thin;
+          scrollbar-color: #8198ed #d4dcf7;
         }
+
+        .fb-grid::-webkit-scrollbar        { height: 5px; }
+        .fb-grid::-webkit-scrollbar-track  { background: #d4dcf7; border-radius: 999px; }
+        .fb-grid::-webkit-scrollbar-thumb  { background: #8198ed; border-radius: 999px; }
 
         .fb-item {
           position: relative;
           width: clamp(66px, 9vw, 116px);
           height: clamp(66px, 9vw, 116px);
+          flex-shrink: 0;
           border-radius: 8px;
           border: 2.5px solid #b3c1ff;
           overflow: hidden;
