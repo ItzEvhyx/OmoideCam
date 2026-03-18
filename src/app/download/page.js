@@ -69,7 +69,13 @@ async function compositeStrip({ photos, cols, footerText }) {
 async function proxifyUrls(signedUrls) {
   return Promise.all(
     signedUrls.map(async (url) => {
-      const res = await fetch(`/api/proxy-download?url=${encodeURIComponent(url)}`);
+      // Use POST so the signed URL goes in the body — avoids query string
+      // encoding issues with Cloudinary's signature params (? & = chars)
+      const res = await fetch("/api/proxy-download", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ url }),
+      });
       if (!res.ok) throw new Error(`Failed to fetch photo (${res.status})`);
       const blob = await res.blob();
       return URL.createObjectURL(blob);
