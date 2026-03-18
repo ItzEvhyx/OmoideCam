@@ -13,7 +13,6 @@ const FRAME_BACKGROUNDS = [
   { id: "background10", src: "/assets/frame_backgrounds/background10.png" },
 ];
 
-// Exposed so customize_window_component can resolve the src from an id
 export function getBgSrc(id) {
   return FRAME_BACKGROUNDS.find((b) => b.id === id)?.src ?? null;
 }
@@ -37,7 +36,6 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           text-shadow: 0 3px 0px #c4d0f8;
         }
 
-        /* Single horizontally scrollable row */
         .fb-grid {
           display: flex;
           flex-direction: row;
@@ -81,7 +79,39 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           transform: scale(1.06);
         }
 
-        /* Shimmer placeholder while image loads */
+        /* ── None / clear option ── */
+        .fb-item--none {
+          background: #f0f2ff;
+          border-color: #c8d0f8;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .fb-item--none:hover {
+          border-color: #ed9898;
+          box-shadow: 0 4px 14px rgba(237,152,152,0.25);
+        }
+
+        .fb-none-label {
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.9rem, 1.8vw, 1.4rem);
+          color: #c8b0b0;
+          line-height: 1;
+          transition: color 0.15s;
+        }
+
+        .fb-item--none:hover .fb-none-label { color: #ed9898; }
+
+        .fb-item--none.fb-item--active {
+          border-color: #ed9898;
+          box-shadow: 0 0 0 3px rgba(237,152,152,0.25),
+                      0 4px 14px rgba(237,152,152,0.3);
+          background: #fce8e8;
+        }
+
+        .fb-item--none.fb-item--active .fb-none-label { color: #ed7070; }
+
         .fb-shimmer {
           position: absolute;
           inset: 0;
@@ -95,7 +125,6 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           50%       { opacity: 1; }
         }
 
-        /* Checkmark badge */
         .fb-check {
           position: absolute;
           top: 4px; right: 4px;
@@ -127,6 +156,15 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
         <h2 className="fb-title">Background</h2>
 
         <div className="fb-grid">
+          {/* None / clear option — always first */}
+          <div
+            className={`fb-item fb-item--none${!selectedBg ? " fb-item--active" : ""}`}
+            onClick={() => onBgSelect(null)}
+            title="No background"
+          >
+            <span className="fb-none-label">✕</span>
+          </div>
+
           {FRAME_BACKGROUNDS.map((bg) => {
             const isActive = selectedBg === bg.id;
             return (
