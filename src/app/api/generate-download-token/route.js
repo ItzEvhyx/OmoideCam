@@ -1,29 +1,18 @@
 // app/api/generate-download-token/route.js
-// Stores signed Cloudinary URLs in a server-side Map keyed by a short UUID.
-// The QR code only contains the short token — keeps the URL tiny and scannable.
-// Token TTL: 10 minutes. Automatically cleaned up on expiry.
-
 import { NextResponse } from "next/server";
+import { Redis } from "@upstash/redis";
 import cloudinary from "@/lib/cloudinary";
 
-// In-memory store — fine for single-server / dev.
-// For production with multiple instances, swap this for Vercel KV or Redis.
-const tokenStore = new Map();
-
-// Clean up expired tokens every 5 minutes
-setInterval(() => {
-  const now = Math.floor(Date.now() / 1000);
-  for (const [id, entry] of tokenStore.entries()) {
-    if (entry.expiresAt < now) tokenStore.delete(id);
-  }
-}, 5 * 60 * 1000);
+// Upstash Redis client — reads UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN
+// from env vars automatically (Vercel injects these when you connect the integration)
+const redis = Redis.fromEnv();
 
 function generateId() {
-  // Short random alphanumeric ID — 12 chars, URL-safe
   return Math.random().toString(36).slice(2, 8) +
          Math.random().toString(36).slice(2, 8);
 }
 
+// POST — create token, store signed URLs in Redis, return short ID for QR
 export async function POST(req) {
   try {
     const { publicIds, filter } = await req.json();
@@ -47,9 +36,14 @@ export async function POST(req) {
       });
     });
 
-    // Store under a short token — QR just encodes this ID
     const tokenId = generateId();
-    tokenStore.set(tokenId, { signedUrls, expiresAt });
+
+    // Store in Redis — ex: 600 means auto-delete after 600 seconds
+    await redis.set(
+      `omoidecam:token:${tokenId}`,
+      JSON.stringify({ signedUrls, expiresAt }),
+      { ex: 600 }
+    );
 
     return NextResponse.json({ tokenId, expiresAt });
   } catch (err) {
@@ -58,7 +52,7 @@ export async function POST(req) {
   }
 }
 
-// GET — called by the download page to resolve a token to URLs
+// GET — resolve token → signed URLs (called by download/page.js)
 export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const tokenId = searchParams.get("token");
@@ -67,16 +61,27 @@ export async function GET(req) {
     return NextResponse.json({ error: "Missing token" }, { status: 400 });
   }
 
-  const entry = tokenStore.get(tokenId);
-  if (!entry) {
-    return NextResponse.json({ error: "Token not found or expired" }, { status: 404 });
-  }
+  try {
+    const raw = await redis.get(`omoidecam:token:${tokenId}`);
 
-  const now = Math.floor(Date.now() / 1000);
-  if (entry.expiresAt < now) {
-    tokenStore.delete(tokenId);
-    return NextResponse.json({ error: "Token expired" }, { status: 410 });
-  }
+    if (!raw) {
+      return NextResponse.json({ error: "Token not found or expired" }, { status: 404 });
+    }
 
-  return NextResponse.json({ signedUrls: entry.signedUrls, expiresAt: entry.expiresAt });
+    const entry = typeof raw === "string" ? JSON.parse(raw) : raw;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (entry.expiresAt < now) {
+      await redis.del(`omoidecam:token:${tokenId}`);
+      return NextResponse.json({ error: "Token expired" }, { status: 410 });
+    }
+
+    return NextResponse.json({
+      signedUrls: entry.signedUrls,
+      expiresAt:  entry.expiresAt,
+    });
+  } catch (err) {
+    console.error("Token resolve error:", err);
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
 }
