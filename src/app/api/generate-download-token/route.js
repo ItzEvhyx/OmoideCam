@@ -17,7 +17,7 @@ function generateId() {
 
 export async function POST(req) {
   try {
-    const { publicIds, filter, cols, footerText, selectedSticker } = await req.json();
+    const { publicIds, filter, cols, footerText, selectedSticker, bgSrc } = await req.json();
 
     if (!publicIds?.length) {
       return NextResponse.json({ error: "No publicIds provided" }, { status: 400 });
@@ -66,6 +66,7 @@ export async function POST(req) {
         cols:            cols ?? 1,
         footerText:      footerText ?? "OmoideCam",
         selectedSticker: selectedSticker ?? null,
+        bgSrc:           bgSrc ?? null,
       }),
       { ex: 600 }
     );
@@ -107,6 +108,7 @@ export async function GET(req) {
       cols:            entry.cols ?? 1,
       footerText:      entry.footerText ?? "OmoideCam",
       selectedSticker: entry.selectedSticker ?? null,
+      bgSrc:           entry.bgSrc ?? null,
     });
   } catch (err) {
     console.error("Token resolve error:", err);

@@ -261,6 +261,7 @@ export default function DownloadComponents({
           cols:            cols ?? 1,
           footerText:      footerText ?? "OmoideCam",
           selectedSticker: selectedSticker ?? null,
+          bgSrc:           bgSrc ?? null,
         }),
       });
 

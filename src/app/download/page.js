@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 // ── Canvas compositor ─────────────────────────────────────────────────────────
 // photos here are blob: URLs — already fetched through the proxy, no CORS issue
-async function compositeStrip({ photos, cols, footerText, selectedSticker }) {
+async function compositeStrip({ photos, cols, footerText, selectedSticker, bgSrc }) {
   const SCALE    = 4;
   const STRIP_PX = 185 * SCALE;
   const PAD      = 7   * SCALE;
@@ -26,6 +26,17 @@ async function compositeStrip({ photos, cols, footerText, selectedSticker }) {
 
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvasW, canvasH);
+
+  // Draw background image if one was chosen
+  if (bgSrc) {
+    await new Promise((res) => {
+      const bg       = new Image();
+      bg.crossOrigin = "anonymous";
+      bg.onload      = () => { ctx.drawImage(bg, 0, 0, canvasW, canvasH); res(); };
+      bg.onerror     = res;
+      bg.src         = bgSrc;
+    });
+  }
 
   await Promise.all(
     photos.map((src, i) => new Promise((res) => {
@@ -142,6 +153,7 @@ function DownloadPageInner() {
   const [cols,            setCols]            = useState(1);
   const [footerText,      setFooterText]      = useState("OmoideCam");
   const [selectedSticker, setSelectedSticker] = useState(null);
+  const [bgSrc,           setBgSrc]           = useState(null);
   const [error,           setError]           = useState(null);
   const [loading,         setLoading]         = useState(true);
   const [compositing,     setCompositing]     = useState(false);
@@ -158,6 +170,7 @@ function DownloadPageInner() {
         setCols(data.cols ?? 1);
         setFooterText(data.footerText ?? "OmoideCam");
         setSelectedSticker(data.selectedSticker ?? null);
+        setBgSrc(data.bgSrc ?? null);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -179,6 +192,7 @@ function DownloadPageInner() {
         cols,
         footerText,
         selectedSticker,
+        bgSrc,
       });
 
       // Step 3: revoke blob URLs NOW — canvas is done with them
