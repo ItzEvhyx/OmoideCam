@@ -3,8 +3,6 @@ import { NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
 import cloudinary from "@/lib/cloudinary";
 
-// Upstash Redis client — initialized inside each handler so env vars are
-// guaranteed to be loaded (module-level init can fail during Next.js cold start)
 function getRedis() {
   return new Redis({
     url:   process.env.UPSTASH_REDIS_REST_URL,
@@ -17,7 +15,6 @@ function generateId() {
          Math.random().toString(36).slice(2, 8);
 }
 
-// POST — create token, store signed URLs in Redis, return short ID for QR
 export async function POST(req) {
   try {
     const { publicIds, filter, cols, footerText, selectedSticker } = await req.json();
@@ -34,16 +31,18 @@ export async function POST(req) {
       cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
       api_key:    process.env.CLOUDINARY_API_KEY,
       api_secret: process.env.CLOUDINARY_API_SECRET,
-    }); // 10 min TTL
+    });
+
+    // ── TEMPORARY DEBUG LOG — remove after confirming env vars ──
+    console.log("Cloudinary config check:", {
+      cloud:  !!process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
+      key:    !!process.env.CLOUDINARY_API_KEY,
+      secret: !!process.env.CLOUDINARY_API_SECRET,
+    });
 
     const signedUrls = publicIds.map((publicId) => {
-      // Build transformation as array of objects — NOT a comma-separated string.
-      // Passing a string causes Cloudinary to prefix with "t_" (named transformation)
-      // which produces an invalid URL like /t_f_auto,q_auto/ instead of /f_auto,q_auto/
       const transformation = [{ fetch_format: "auto", quality: "auto" }];
       if (filter && filter !== "none") {
-        // e.g. "e_art:aurora" → { effect: "art:aurora" }
-        //      "e_grayscale"  → { effect: "grayscale" }
         const effectValue = filter.replace(/^e_/, "");
         transformation.push({ effect: effectValue });
       }
@@ -59,10 +58,15 @@ export async function POST(req) {
 
     const tokenId = generateId();
 
-    // Store in Redis — ex: 600 means auto-delete after 600 seconds
     await redis.set(
       `omoidecam:token:${tokenId}`,
-      JSON.stringify({ signedUrls, expiresAt, cols: cols ?? 1, footerText: footerText ?? "OmoideCam", selectedSticker: selectedSticker ?? null }),
+      JSON.stringify({
+        signedUrls,
+        expiresAt,
+        cols:            cols ?? 1,
+        footerText:      footerText ?? "OmoideCam",
+        selectedSticker: selectedSticker ?? null,
+      }),
       { ex: 600 }
     );
 
@@ -73,7 +77,6 @@ export async function POST(req) {
   }
 }
 
-// GET — resolve token → signed URLs (called by download/page.js)
 export async function GET(req) {
   const { searchParams } = new URL(req.url);
   const tokenId = searchParams.get("token");
