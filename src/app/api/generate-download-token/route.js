@@ -24,14 +24,22 @@ export async function POST(req) {
     const expiresAt = Math.floor(Date.now() / 1000) + 600; // 10 min TTL
 
     const signedUrls = publicIds.map((publicId) => {
-      const parts = ["f_auto", "q_auto"];
-      if (filter && filter !== "none") parts.push(filter);
+      // Build transformation as array of objects — NOT a comma-separated string.
+      // Passing a string causes Cloudinary to prefix with "t_" (named transformation)
+      // which produces an invalid URL like /t_f_auto,q_auto/ instead of /f_auto,q_auto/
+      const transformation = [{ fetch_format: "auto", quality: "auto" }];
+      if (filter && filter !== "none") {
+        // e.g. "e_art:aurora" → { effect: "art:aurora" }
+        //      "e_grayscale"  → { effect: "grayscale" }
+        const effectValue = filter.replace(/^e_/, "");
+        transformation.push({ effect: effectValue });
+      }
 
       return cloudinary.url(publicId, {
         secure:         true,
         sign_url:       true,
         expires_at:     expiresAt,
-        transformation: parts.join(","),
+        transformation: transformation,
         resource_type:  "image",
       });
     });
