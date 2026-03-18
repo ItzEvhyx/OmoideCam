@@ -15,7 +15,7 @@ function generateId() {
 // POST — create token, store signed URLs in Redis, return short ID for QR
 export async function POST(req) {
   try {
-    const { publicIds, filter } = await req.json();
+    const { publicIds, filter, cols, footerText } = await req.json();
 
     if (!publicIds?.length) {
       return NextResponse.json({ error: "No publicIds provided" }, { status: 400 });
@@ -41,7 +41,7 @@ export async function POST(req) {
     // Store in Redis — ex: 600 means auto-delete after 600 seconds
     await redis.set(
       `omoidecam:token:${tokenId}`,
-      JSON.stringify({ signedUrls, expiresAt }),
+      JSON.stringify({ signedUrls, expiresAt, cols: cols ?? 1, footerText: footerText ?? "OmoideCam" }),
       { ex: 600 }
     );
 
@@ -79,6 +79,8 @@ export async function GET(req) {
     return NextResponse.json({
       signedUrls: entry.signedUrls,
       expiresAt:  entry.expiresAt,
+      cols:       entry.cols ?? 1,
+      footerText: entry.footerText ?? "OmoideCam",
     });
   } catch (err) {
     console.error("Token resolve error:", err);

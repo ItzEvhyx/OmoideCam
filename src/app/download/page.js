@@ -3,42 +3,115 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
+// ── Same compositor as download_components.jsx but runs on the phone ──────────
+async function compositeStrip({ photos, cols, footerText }) {
+  const SCALE    = 4;
+  const STRIP_PX = 185 * SCALE;
+  const PAD      = 7   * SCALE;
+  const GAP      = 4   * SCALE;
+  const FOOTER_H = 26  * SCALE;
+
+  const rows  = Math.ceil(photos.length / cols);
+  const slotW = (STRIP_PX - PAD * 2 - GAP * (cols - 1)) / cols;
+  const slotH = slotW * (2 / 3);
+
+  const canvasW = STRIP_PX;
+  const canvasH = PAD + rows * slotH + (rows - 1) * GAP + FOOTER_H * 2 + PAD;
+
+  const canvas  = document.createElement("canvas");
+  canvas.width  = canvasW;
+  canvas.height = canvasH;
+  const ctx     = canvas.getContext("2d");
+
+  // White background
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  // Photos
+  await Promise.all(
+    photos.map((src, i) => new Promise((res) => {
+      if (!src) { res(); return; }
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x   = PAD + col * (slotW + GAP);
+      const y   = PAD + row * (slotH + GAP);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        const imgRatio  = img.naturalWidth / img.naturalHeight;
+        const slotRatio = slotW / slotH;
+        let sw, sh, sx, sy;
+        if (imgRatio > slotRatio) {
+          sh = img.naturalHeight; sw = sh * slotRatio;
+          sy = 0; sx = (img.naturalWidth - sw) / 2;
+        } else {
+          sw = img.naturalWidth; sh = sw / slotRatio;
+          sx = 0; sy = (img.naturalHeight - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, slotW, slotH);
+        res();
+      };
+      img.onerror = res;
+      img.src = src;
+    }))
+  );
+
+  // Footer
+  const fontSize = 11 * SCALE;
+  ctx.font          = `${fontSize}px 'Press Start 2P', monospace`;
+  ctx.fillStyle     = "#8198ed";
+  ctx.textAlign     = "center";
+  ctx.textBaseline  = "middle";
+  ctx.fillText(footerText ?? "OmoideCam", canvasW / 2, canvasH - FOOTER_H);
+
+  return new Promise((res) => canvas.toBlob(res, "image/png"));
+}
+
 function DownloadPageInner() {
   const searchParams = useSearchParams();
-  const [urls,    setUrls]    = useState([]);
-  const [error,   setError]   = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [signedUrls, setSignedUrls] = useState([]);
+  const [cols,       setCols]       = useState(1);
+  const [footerText, setFooterText] = useState("OmoideCam");
+  const [error,      setError]      = useState(null);
+  const [loading,    setLoading]    = useState(true);
+  const [compositing, setCompositing] = useState(false);
 
   useEffect(() => {
     const token = searchParams.get("token");
     if (!token) { setError("No download token found."); setLoading(false); return; }
 
-    // Resolve token → signed URLs via the GET endpoint
     fetch(`/api/generate-download-token?token=${token}`)
       .then((r) => r.json())
       .then((data) => {
         if (data.error) throw new Error(data.error);
-        setUrls(data.signedUrls ?? []);
+        setSignedUrls(data.signedUrls ?? []);
+        setCols(data.cols ?? 1);
+        setFooterText(data.footerText ?? "OmoideCam");
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, [searchParams]);
 
-  async function handleDownload(url, idx) {
+  async function handleDownload() {
+    if (!signedUrls.length) return;
+    setCompositing(true);
+    setError(null);
     try {
-      const res = await fetch(`/api/proxy-download?url=${encodeURIComponent(url)}`);
-      if (!res.ok) {
-        setError("Link expired. Please generate a new QR code.");
-        return;
-      }
-      const blob = await res.blob();
-      const a    = document.createElement("a");
-      a.href     = URL.createObjectURL(blob);
-      a.download = `omoidecam_photo_${idx + 1}.png`;
+      const blob = await compositeStrip({
+        photos:     signedUrls,
+        cols:       cols,
+        footerText: footerText,
+      });
+      const url = URL.createObjectURL(blob);
+      const a   = document.createElement("a");
+      a.href    = url;
+      a.download = "omoidecam_strip.png";
       a.click();
-      URL.revokeObjectURL(a.href);
-    } catch {
-      setError("Download failed. Please try again.");
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError("Download failed: " + err.message);
+    } finally {
+      setCompositing(false);
     }
   }
 
@@ -56,7 +129,7 @@ function DownloadPageInner() {
           padding: 32px 20px;
           font-family: 'Press Start 2P', monospace;
           box-sizing: border-box;
-          gap: 24px;
+          gap: 28px;
         }
 
         .dl-title {
@@ -73,17 +146,9 @@ function DownloadPageInner() {
           color: #8792c4;
           letter-spacing: 1px;
           text-align: center;
-          line-height: 2;
+          line-height: 2.2;
           margin: 0;
           white-space: pre-line;
-        }
-
-        .dl-grid {
-          display: flex;
-          flex-direction: column;
-          gap: 14px;
-          width: 100%;
-          max-width: 340px;
         }
 
         .dl-btn-portal {
@@ -94,7 +159,7 @@ function DownloadPageInner() {
             6px 100%, 0% calc(100% - 6px), 0% 6px
           );
           padding: 5px;
-          width: 100%;
+          width: clamp(240px, 80vw, 340px);
         }
 
         .dl-btn {
@@ -102,7 +167,7 @@ function DownloadPageInner() {
           background: #8198ed;
           border: none;
           cursor: pointer;
-          padding: 14px 20px;
+          padding: 16px 24px;
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(0.45rem, 2.5vw, 0.7rem);
           color: #ffffff;
@@ -112,15 +177,21 @@ function DownloadPageInner() {
             100% calc(100% - 5px), calc(100% - 5px) 100%,
             5px 100%, 0% calc(100% - 5px), 0% 5px
           );
-          box-shadow: 4px 4px 0px #5b6fbc;
+          box-shadow: 4px 4px 0px #5b6fbc, 8px 8px 0px rgba(91,111,188,0.25);
           transition: background 0.08s, transform 0.08s;
           text-align: center;
+          white-space: nowrap;
         }
 
-        .dl-btn:active {
+        .dl-btn:active:not(:disabled) {
           background: #7088e0;
           transform: translate(2px, 2px);
           box-shadow: 1px 1px 0px #5b6fbc;
+        }
+
+        .dl-btn:disabled {
+          opacity: 0.5;
+          cursor: default;
         }
 
         .dl-spinner {
@@ -150,27 +221,25 @@ function DownloadPageInner() {
           font-size: clamp(0.4rem, 2.2vw, 0.65rem);
           color: #b3c1ff;
           letter-spacing: 3px;
-          margin-top: 8px;
         }
       `}</style>
 
       <main className="dl-page">
         <h1 className="dl-title">OmoideCam</h1>
-        <p className="dl-subtitle">{"Your photo strip is ready!\nTap below to save to your device."}</p>
+        <p className="dl-subtitle">{"Your photo strip is ready!\nTap the button to save it."}</p>
 
-        {loading && <div className="dl-spinner" />}
+        {loading   && <div className="dl-spinner" />}
+        {error     && <div className="dl-error">{error}</div>}
 
-        {error && <div className="dl-error">{error}</div>}
-
-        {!loading && !error && urls.length > 0 && (
-          <div className="dl-grid">
-            {urls.map((url, i) => (
-              <div key={i} className="dl-btn-portal">
-                <button className="dl-btn" onClick={() => handleDownload(url, i)}>
-                  {urls.length === 1 ? "Save Photo Strip" : `Save Photo ${i + 1}`}
-                </button>
-              </div>
-            ))}
+        {!loading && !error && signedUrls.length > 0 && (
+          <div className="dl-btn-portal">
+            <button
+              className="dl-btn"
+              onClick={handleDownload}
+              disabled={compositing}
+            >
+              {compositing ? "Preparing..." : "Download Photostrip"}
+            </button>
           </div>
         )}
 

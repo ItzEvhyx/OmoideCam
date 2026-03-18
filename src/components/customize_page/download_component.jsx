@@ -62,7 +62,9 @@ async function compositeStrip({
       const x    = PAD + col * (slotW + GAP);
       const y    = PAD + row * (slotH + GAP);
       const img  = new Image();
-      img.crossOrigin = "anonymous";
+      // Only set crossOrigin for remote URLs — data URLs don't need it
+      // and setting it on data URLs causes a canvas taint error
+      if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
       img.onload = () => {
         if (cssFilter) {
           const tmp   = document.createElement("canvas");
@@ -190,8 +192,10 @@ export default function DownloadComponents({
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({
-          publicIds: cloudinaryPhotos.map((p) => p.publicId),
-          filter:    selectedFilter ?? null,
+          publicIds:  cloudinaryPhotos.map((p) => p.publicId),
+          filter:     selectedFilter ?? null,
+          cols:       cols ?? 1,
+          footerText: footerText ?? "OmoideCam",
         }),
       });
 
