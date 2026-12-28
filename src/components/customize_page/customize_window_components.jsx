@@ -1,54 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useSearchParams } from "next/navigation";
-import { getFilteredUrl } from "@/lib/cloudinary_filter";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
+import { getFilterCss } from "@/lib/filters";
+import { loadStripSession, saveCustomizeState } from "@/lib/session_storage";
 import FiltersComponent from "@/components/customize_page/filters_component";
 import FrameBackground, { getBgSrc } from "@/components/customize_page/frame_background";
 import StickerComponents, { StickersOverlay } from "@/components/customize_page/stickers_components";
 import TranslationComponent from "@/components/customize_page/translation_component";
 import DownloadComponents from "@/components/customize_page/download_component";
-
-// ── CSS filter map (client-side preview) ─────────────────────────────────────
-const CSS_FILTERS = {
-  none:        "",
-  al_dente:    "sepia(0.3) saturate(1.4) brightness(1.05) contrast(1.1)",
-  athena:      "brightness(1.15) saturate(0.85) contrast(0.95)",
-  audrey:      "grayscale(1) contrast(1.2) brightness(0.95)",
-  aurora:      "saturate(1.6) hue-rotate(10deg) brightness(1.1)",
-  daguerre:    "sepia(0.7) contrast(1.1) brightness(0.9) saturate(0.8)",
-  eucalyptus:  "saturate(0.7) hue-rotate(80deg) brightness(1.05)",
-  fes:         "sepia(0.4) saturate(1.3) hue-rotate(-10deg) brightness(1.05)",
-  frost:       "saturate(0.8) hue-rotate(180deg) brightness(1.1) contrast(0.95)",
-  hairspray:   "saturate(1.8) contrast(1.2) brightness(1.05)",
-  hokusai:     "saturate(0.6) contrast(1.3) hue-rotate(200deg)",
-  grayscale:   "grayscale(1)",
-  sepia:       "sepia(1)",
-  blur:        "blur(3px)",
-  sharpen:     "contrast(1.4) brightness(1.05)",
-  pixelate:    "contrast(1.2) saturate(1.1)",
-};
-
-// ── Cloudinary transformation strings (used in signed download URLs) ─────────
-// These are the actual Cloudinary effect strings passed to the API route
-const CLOUDINARY_FILTERS = {
-  none:        null,
-  al_dente:    "e_art:al_dente",
-  athena:      "e_art:athena",
-  audrey:      "e_art:audrey",
-  aurora:      "e_art:aurora",
-  daguerre:    "e_art:daguerre",
-  eucalyptus:  "e_art:eucalyptus",
-  fes:         "e_art:fes",
-  frost:       "e_art:frost",
-  hairspray:   "e_art:hairspray",
-  hokusai:     "e_art:hokusai",
-  grayscale:   "e_grayscale",
-  sepia:       "e_sepia",
-  blur:        "e_blur:300",
-  sharpen:     "e_sharpen:100",
-  pixelate:    "e_pixelate:8",
-};
 
 const FOOTER_LABELS = {
   en:  "OmoideCam",
@@ -60,44 +20,79 @@ const FOOTER_LABELS = {
 
 export default function CustomizeWindowComponent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
 
-  const layoutCols   = parseInt(searchParams.get("cols")   || "1");
-  const layoutPhotos = parseInt(searchParams.get("photos") || "4");
+  const paramCols   = parseInt(searchParams.get("cols")   || "0", 10);
+  const paramPhotos = parseInt(searchParams.get("photos") || "0", 10);
 
   const [rawPhotos,           setRawPhotos]           = useState([]);
-  const [cloudinaryPhotos,    setCloudinaryPhotos]    = useState([]);
+  const [layoutCols,          setLayoutCols]          = useState(paramCols || 1);
+  const [layoutPhotos,        setLayoutPhotos]        = useState(paramPhotos || 4);
   const [selectedFilter,      setSelectedFilter]      = useState("none");
   const [selectedBg,          setSelectedBg]          = useState(null);
   const [selectedSticker,     setSelectedSticker]     = useState(null);
   const [selectedTranslation, setSelectedTranslation] = useState("en");
-  const [uploading,           setUploading]           = useState(true);
+  const [loadingSession,      setLoadingSession]      = useState(true);
 
+  const hydratedRef = useRef(false);
+
+  // Load user's photos + customize choices from browser-session local storage
   useEffect(() => {
-    const raw = JSON.parse(sessionStorage.getItem("omoidecam_photos") ?? "[]");
-    setRawPhotos(raw);
-    if (!raw.length) { setUploading(false); return; }
+    let active = true;
+    loadStripSession()
+      .then(({ photos, layout, customize }) => {
+        if (!active) return;
+        setRawPhotos(photos);
 
-    fetch("/api/upload", {
-      method:  "POST",
-      headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ photos: raw }),
-    })
-      .then((r) => r.json())
-      .then(({ results }) => { setCloudinaryPhotos(results ?? []); setUploading(false); })
-      .catch(() => setUploading(false));
-  }, []);
+        if (!paramCols && layout?.cols) {
+          setLayoutCols(layout.cols);
+        }
+        if (!paramPhotos && layout?.photos) {
+          setLayoutPhotos(layout.photos);
+        } else if (!paramPhotos && photos.length > 0) {
+          setLayoutPhotos(photos.length);
+        }
 
-  function getSlotUrl(idx) {
-    const cloud = cloudinaryPhotos[idx];
-    return rawPhotos[idx] ?? (cloud?.secureUrl ?? null);
-  }
+        if (customize) {
+          setSelectedFilter(customize.selectedFilter ?? "none");
+          setSelectedBg(customize.selectedBg ?? null);
+          setSelectedSticker(customize.selectedSticker ?? null);
+          setSelectedTranslation(customize.selectedTranslation ?? "en");
+        }
 
-  const cssFilter        = CSS_FILTERS[selectedFilter] ?? "";
-  const cloudinaryFilter = CLOUDINARY_FILTERS[selectedFilter] ?? null;
-  const slots            = Array.from({ length: layoutPhotos }, (_, i) => getSlotUrl(i));
-  const previewPublicId  = cloudinaryPhotos[0]?.publicId ?? null;
-  const activeBgSrc      = selectedBg ? getBgSrc(selectedBg) : null;
-  const footerText       = FOOTER_LABELS[selectedTranslation] ?? "OmoideCam";
+        hydratedRef.current = true;
+        setLoadingSession(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        hydratedRef.current = true;
+        setLoadingSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [paramCols, paramPhotos]);
+
+  // Persist customization changes in the current browser session so page reload preserves them
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    saveCustomizeState({
+      selectedFilter,
+      selectedBg,
+      selectedSticker,
+      selectedTranslation,
+    });
+  }, [selectedFilter, selectedBg, selectedSticker, selectedTranslation]);
+
+  const cssFilter    = getFilterCss(selectedFilter);
+  const slotCount    = Math.max(layoutPhotos, rawPhotos.length);
+  const slots        = Array.from({ length: slotCount }, (_, i) => rawPhotos[i] ?? null);
+  const previewPhoto = rawPhotos[0] ?? null;
+  const activeBgSrc  = selectedBg ? getBgSrc(selectedBg) : null;
+  const footerText   = FOOTER_LABELS[selectedTranslation] ?? "OmoideCam";
+  const isWideStrip  = layoutCols >= 2;
+  const hasPhotos    = rawPhotos.length > 0;
 
   return (
     <>
@@ -144,13 +139,38 @@ export default function CustomizeWindowComponent() {
 
         .cw-left::-webkit-scrollbar { display: none; }
 
+        .cw-left-header {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-shrink: 0;
+        }
+
         .cw-preview-label {
           font-size: clamp(0.9rem, 2.5vw, 1.6rem);
           color: #5b7fcb;
           letter-spacing: 2px;
           text-shadow: 0 3px 0px #a8c4f0;
-          align-self: flex-start;
-          flex-shrink: 0;
+        }
+
+        .cw-new-btn {
+          background: #d4dcf7;
+          border: 2px solid #8198ed;
+          border-radius: 6px;
+          padding: 6px 10px;
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.28rem, 0.7vw, 0.42rem);
+          color: #5b7fcb;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background 0.12s, transform 0.12s;
+        }
+
+        .cw-new-btn:hover {
+          background: #c4d0f8;
+          transform: translateY(-1px);
         }
 
         .cw-strip-outer {
@@ -165,7 +185,7 @@ export default function CustomizeWindowComponent() {
         .cw-strip {
           display: flex;
           flex-direction: column;
-          width: clamp(100px, 52%, 185px);
+          width: clamp(110px, 52%, 185px);
           background: #ffffff;
           background-size: cover;
           background-position: center;
@@ -174,6 +194,10 @@ export default function CustomizeWindowComponent() {
           box-shadow: 0 6px 28px rgba(100,120,190,0.25), 0 2px 8px rgba(0,0,0,0.1);
           transition: background-image 0.3s;
           overflow: hidden;
+        }
+
+        .cw-strip--wide {
+          width: clamp(190px, 76%, 300px);
         }
 
         .cw-strip-grid {
@@ -220,7 +244,7 @@ export default function CustomizeWindowComponent() {
           letter-spacing: clamp(2px, 0.4vw, 5px);
           white-space: nowrap;
           text-align: center;
-          opacity: 0.8;
+          opacity: 0.85;
           font-family: 'Press Start 2P', monospace;
           transition: font-size 0.2s, font-weight 0.2s, letter-spacing 0.2s;
         }
@@ -239,6 +263,51 @@ export default function CustomizeWindowComponent() {
           font-weight: 700;
           letter-spacing: clamp(1px, 0.15vw, 2px);
           opacity: 1;
+        }
+
+        /* Empty session card */
+        .cw-empty-card {
+          background: #ffffff;
+          border: 3px solid #8198ed;
+          border-radius: 14px;
+          padding: clamp(20px, 4vw, 32px);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+          text-align: center;
+          max-width: 340px;
+          box-shadow: 0 8px 24px rgba(100,120,190,0.2);
+        }
+
+        .cw-empty-title {
+          font-size: clamp(0.55rem, 1.5vw, 0.85rem);
+          color: #5b7fcb;
+          margin: 0;
+          line-height: 1.8;
+        }
+
+        .cw-empty-desc {
+          font-size: clamp(0.32rem, 0.9vw, 0.48rem);
+          color: #8792c4;
+          margin: 0;
+          line-height: 2;
+        }
+
+        .cw-empty-btn {
+          background: #8198ed;
+          color: #ffffff;
+          border: none;
+          border-radius: 8px;
+          padding: 12px 18px;
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.4rem, 1vw, 0.58rem);
+          cursor: pointer;
+          box-shadow: 3px 3px 0px #5b6fbc;
+        }
+
+        .cw-empty-btn:hover {
+          background: #7088e0;
         }
 
         /* ════════════════════════════════════════════════════
@@ -266,41 +335,14 @@ export default function CustomizeWindowComponent() {
         .cw-right::-webkit-scrollbar-track   { background: #d4dcf7; border-radius: 999px; }
         .cw-right::-webkit-scrollbar-thumb   { background: #8198ed; border-radius: 999px; }
 
-        .cw-section-title {
-          font-size: clamp(0.9rem, 2.5vw, 1.6rem);
-          color: #8198ed;
-          margin: 0 0 clamp(8px, 1.2vw, 14px) 0;
-          letter-spacing: 1px;
-          text-shadow: 0 3px 0px #c4d0f8;
-        }
-
-        .cw-upload-notice {
-          display: flex;
-          flex-direction: row;
-          align-items: center;
-          gap: 10px;
-          color: #8792c4;
-          font-size: clamp(0.22rem, 0.65vw, 0.4rem);
-          letter-spacing: 1px;
-          opacity: 0.8;
-        }
-
-        .cw-spinner {
-          width: 14px; height: 14px;
-          border: 2px solid #d4dcf7;
-          border-top-color: #8198ed;
-          border-radius: 50%;
-          animation: cwSpin 0.7s linear infinite;
-          flex-shrink: 0;
-        }
-
-        @keyframes cwSpin { to { transform: rotate(360deg); } }
-
         /* ════════════════════════════════════════════════════
            MOBILE
         ════════════════════════════════════════════════════ */
         @media (max-width: 768px) {
-          .cw-page { flex-direction: column; }
+          .cw-page {
+            flex-direction: column;
+            min-height: 100dvh;
+          }
 
           .cw-left {
             width: 100%;
@@ -314,7 +356,8 @@ export default function CustomizeWindowComponent() {
           }
 
           .cw-strip-outer { min-height: unset; padding: 16px 0 8px; }
-          .cw-strip        { width: clamp(130px, 44vw, 210px); }
+          .cw-strip       { width: clamp(140px, 46vw, 210px); }
+          .cw-strip--wide { width: clamp(220px, 76vw, 320px); }
 
           .cw-right {
             width: 100%;
@@ -331,79 +374,102 @@ export default function CustomizeWindowComponent() {
 
         {/* ══ LEFT — sticky preview ══ */}
         <div className="cw-left">
-          <span className="cw-preview-label">Preview</span>
-
-          <div className="cw-strip-outer">
-            <div
-              className="cw-strip"
-              style={{
-                ...(activeBgSrc ? { backgroundImage: `url(${activeBgSrc})` } : {}),
-                position: "relative",
-              }}
+          <div className="cw-left-header">
+            <span className="cw-preview-label">Preview</span>
+            <button
+              className="cw-new-btn"
+              onClick={() => router.push("/selection")}
+              title="Start a new photo strip"
             >
-              <div
-                className="cw-strip-grid"
-                style={{ gridTemplateColumns: `repeat(${layoutCols}, 1fr)` }}
-              >
-                {slots.map((url, i) => (
-                  <div
-                    key={i}
-                    className={`cw-strip-slot${url ? "" : " cw-strip-slot--empty"}`}
-                  >
-                    {url && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={url}
-                        alt={`Photo ${i + 1}`}
-                        className="cw-slot-img"
-                        style={{ filter: cssFilter || "none" }}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <StickersOverlay selectedSticker={selectedSticker} />
-
-              <div className="cw-strip-footer">
-                <span className={`cw-strip-footer-text${
-                  ["ko","zh","ja"].includes(selectedTranslation) ? " cw-strip-footer-text--cjk" :
-                  selectedTranslation === "bay" ? " cw-strip-footer-text--bay" : ""
-                }`}>
-                  {footerText}
-                </span>
-              </div>
-            </div>
+              ← New
+            </button>
           </div>
 
-          {/* DownloadComponents — PNG download + QR */}
+          <div className="cw-strip-outer">
+            {!loadingSession && !hasPhotos ? (
+              <div className="cw-empty-card">
+                <p className="cw-empty-title">No photos in this session</p>
+                <p className="cw-empty-desc">
+                  Photos stay saved while your browser is open and clear when you exit. Take or upload new photos to start customizing!
+                </p>
+                <button
+                  className="cw-empty-btn"
+                  onClick={() => router.push("/selection")}
+                >
+                  ← Take / Upload Photos
+                </button>
+              </div>
+            ) : (
+              <div
+                className={`cw-strip${isWideStrip ? " cw-strip--wide" : ""}`}
+                style={{
+                  ...(activeBgSrc ? { backgroundImage: `url(${activeBgSrc})` } : {}),
+                  position: "relative",
+                }}
+              >
+                <div
+                  className="cw-strip-grid"
+                  style={{ gridTemplateColumns: `repeat(${layoutCols}, 1fr)` }}
+                >
+                  {slots.map((url, i) => (
+                    <div
+                      key={i}
+                      className={`cw-strip-slot${url ? "" : " cw-strip-slot--empty"}`}
+                    >
+                      {url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={url}
+                          alt={`Photo ${i + 1}`}
+                          className="cw-slot-img"
+                          style={{
+                            filter: cssFilter || "none",
+                            imageRendering: selectedFilter === "pixelate" ? "pixelated" : "auto",
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <StickersOverlay selectedSticker={selectedSticker} />
+
+                <div className="cw-strip-footer">
+                  <span
+                    className={`cw-strip-footer-text${
+                      ["ko", "zh", "ja"].includes(selectedTranslation)
+                        ? " cw-strip-footer-text--cjk"
+                        : selectedTranslation === "bay"
+                        ? " cw-strip-footer-text--bay"
+                        : ""
+                    }`}
+                  >
+                    {footerText}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* DownloadComponents — PNG download + P2P QR */}
           <DownloadComponents
-            cloudinaryPhotos={cloudinaryPhotos}
             rawPhotos={rawPhotos}
-            selectedFilter={cloudinaryFilter}
-            cssFilter={cssFilter}
+            filterId={selectedFilter}
             bgSrc={activeBgSrc}
             footerText={footerText}
+            translationId={selectedTranslation}
             cols={layoutCols}
             selectedSticker={selectedSticker}
-            disabled={uploading}
+            disabled={loadingSession || !hasPhotos}
           />
         </div>
 
         {/* ══ RIGHT — scrollable sections ══ */}
         <div className="cw-right">
-
-          {uploading && (
-            <div className="cw-upload-notice">
-              <div className="cw-spinner" />
-              <span>Syncing filters...</span>
-            </div>
-          )}
-
           <FiltersComponent
             selectedFilter={selectedFilter}
             onFilterSelect={setSelectedFilter}
-            userPhotoPublicId={previewPublicId}
+            previewPhoto={previewPhoto}
           />
 
           <FrameBackground
@@ -420,7 +486,6 @@ export default function CustomizeWindowComponent() {
             selectedTranslation={selectedTranslation}
             onTranslationSelect={setSelectedTranslation}
           />
-
         </div>
       </div>
     </>

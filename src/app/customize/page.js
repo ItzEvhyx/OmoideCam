@@ -63,6 +63,18 @@ function CustomizePageInner() {
           overflow: hidden;
         }
 
+        @media (max-width: 768px) {
+          .cust-page {
+            position: relative;
+            inset: auto;
+            min-height: 100dvh;
+            width: 100%;
+            overflow-x: hidden;
+            overflow-y: visible;
+            justify-content: flex-start;
+          }
+        }
+
         @keyframes custPagePopIn {
           0%   { opacity: 0; transform: scale(0.92); }
           60%  { opacity: 1; transform: scale(1.03); }
@@ -130,12 +142,18 @@ function CustomizePageInner() {
         }
 
         @media (max-width: 768px) {
+          .cust-content-layer {
+            height: auto;
+            padding: 0;
+            align-items: stretch;
+          }
+
           .cust-content-wrapper {
             flex-direction: column;
             align-items: center;
-            overflow-y: auto;
-            max-height: 100vh;
-            padding-bottom: 20px;
+            overflow: visible;
+            max-height: none;
+            padding-bottom: 0;
           }
         }
       `}</style>

@@ -4,6 +4,11 @@ import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import LivePhotoComponents from "@/components/camera_page/live_photo_components";
+import {
+  saveStripPhotos,
+  saveCameraDraft,
+  loadCameraDraft,
+} from "@/lib/session_storage";
 
 const SPARKLE_SIZES = [60, 75, 90, 107, 85, 70, 95, 80];
 const CLOUD_SIZES   = [180, 220, 260, 290, 320, 359, 200, 240];
@@ -52,19 +57,39 @@ function CameraPageInner() {
     setDecorations(generateDecorations());
   }, []);
 
+  // Restore in-progress camera shots if user reloads /camera in the same browser session
+  useEffect(() => {
+    let active = true;
+    loadCameraDraft(layoutId).then((draft) => {
+      if (active && draft.length > 0) {
+        setPhotos(draft.slice(0, layoutPhotos));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [layoutId, layoutPhotos]);
+
   function handlePhotoTaken(dataUrl) {
     setPhotos(prev => {
       if (prev.length >= layout.photos) return prev;
-      return [...prev, dataUrl];
+      const next = [...prev, dataUrl];
+      saveCameraDraft(layout.id, next);
+      return next;
     });
   }
 
   function handleRetake() {
-    setPhotos(prev => prev.slice(0, -1));
+    setPhotos(prev => {
+      const next = prev.slice(0, -1);
+      saveCameraDraft(layout.id, next);
+      return next;
+    });
   }
 
-  function handleConfirm() {
-    sessionStorage.setItem("omoidecam_photos", JSON.stringify(photos));
+  async function handleConfirm() {
+    await saveStripPhotos(photos, layout);
+    await saveCameraDraft(layout.id, []);
     const params = new URLSearchParams({
       layout: layout.id,
       cols:   String(layout.cols),

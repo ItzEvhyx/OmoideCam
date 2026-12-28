@@ -1,297 +1,171 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
+import QRCode from "qrcode";
+import { compositeStrip, triggerBlobDownload } from "@/lib/strip_compositor";
+import { hostStripForQR } from "@/lib/p2p_share";
 
-const QR_SIZE = 140;
+const QR_TTL_SECONDS = 600; // 10 minutes
 
-// ── Sticker placement logic (mirrors stickers_components.jsx exactly) ─────────
-const STICKER_SRCS = {
-  sticker1: "/assets/stickers/sticker1.png",
-  sticker2: "/assets/stickers/sticker2.png",
-  sticker3: "/assets/stickers/sticker3.png",
-  sticker4: "/assets/stickers/sticker4.png",
-  sticker5: "/assets/stickers/sticker5.png",
-  sticker6: "/assets/stickers/sticker6.png",
-  sticker7: "/assets/stickers/sticker7.png",
-  sticker8: "/assets/stickers/sticker8.png",
-  sticker9: "/assets/stickers/sticker9.png",
-};
-
-const COPIES = 4;
-
-function seededRandom(seed) {
-  let s = seed;
-  return () => {
-    s = (s * 1664525 + 1013904223) & 0xffffffff;
-    return (s >>> 0) / 0xffffffff;
-  };
-}
-
-function strToSeed(str) {
-  let h = 0;
-  for (let i = 0; i < str.length; i++) {
-    h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h);
-}
-
-const ZONES = [
-  { top:  4, left:  4  },
-  { top:  4, left: 96  },
-  { top: 96, left:  4  },
-  { top: 96, left: 96  },
-  { top: 50, left:  4  },
-  { top: 50, left: 96  },
-];
-
-function getStickerPlacements(stickerId) {
-  const rand     = seededRandom(strToSeed(stickerId));
-  const shuffled = [...ZONES].sort(() => rand() - 0.5);
-  return shuffled.slice(0, COPIES).map((zone) => ({
-    top:    zone.top  + (rand() - 0.5) * 6,
-    left:   zone.left + (rand() - 0.5) * 6,
-    rotate: -40 + rand() * 80,
-    scale:  1.0,
-  }));
-}
-
-// ── Canvas compositor ─────────────────────────────────────────────────────────
-async function compositeStrip({
-  photos,
-  cols,
-  bgSrc,
-  footerText,
-  cssFilter,
-  selectedSticker, // sticker id string | null
-}) {
-  const SCALE    = 4;
-  const STRIP_PX = 185 * SCALE;
-  const PAD      = 7   * SCALE;
-  const GAP      = 4   * SCALE;
-  const FOOTER_H = 26  * SCALE;
-
-  const rows  = Math.ceil(photos.length / cols);
-  const slotW = (STRIP_PX - PAD * 2 - GAP * (cols - 1)) / cols;
-  const slotH = slotW * (2 / 3);
-
-  const canvasW = STRIP_PX;
-  const canvasH = PAD + rows * slotH + (rows - 1) * GAP + FOOTER_H * 2 + PAD;
-
-  const canvas  = document.createElement("canvas");
-  canvas.width  = canvasW;
-  canvas.height = canvasH;
-  const ctx     = canvas.getContext("2d");
-
-  // ── Background ──────────────────────────────────────────────────────────────
-  if (bgSrc) {
-    await new Promise((res) => {
-      const bg       = new Image();
-      bg.crossOrigin = "anonymous";
-      bg.onload      = () => { ctx.drawImage(bg, 0, 0, canvasW, canvasH); res(); };
-      bg.onerror     = res;
-      bg.src         = bgSrc;
-    });
-  } else {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvasW, canvasH);
-  }
-
-  // ── Photos ──────────────────────────────────────────────────────────────────
-  await Promise.all(
-    photos.map((src, i) => new Promise((res) => {
-      if (!src) { res(); return; }
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x   = PAD + col * (slotW + GAP);
-      const y   = PAD + row * (slotH + GAP);
-      const img = new Image();
-      if (!src.startsWith("data:") && !src.startsWith("blob:")) img.crossOrigin = "anonymous";
-      img.onload = () => {
-        const imgRatio  = img.naturalWidth / img.naturalHeight;
-        const slotRatio = slotW / slotH;
-        let sw, sh, sx, sy;
-        if (imgRatio > slotRatio) {
-          sh = img.naturalHeight; sw = sh * slotRatio;
-          sy = 0; sx = (img.naturalWidth - sw) / 2;
-        } else {
-          sw = img.naturalWidth; sh = sw / slotRatio;
-          sx = 0; sy = (img.naturalHeight - sh) / 2;
-        }
-        if (cssFilter) {
-          const tmp   = document.createElement("canvas");
-          tmp.width   = slotW; tmp.height = slotH;
-          const tctx  = tmp.getContext("2d");
-          tctx.filter = cssFilter;
-          tctx.drawImage(img, sx, sy, sw, sh, 0, 0, slotW, slotH);
-          ctx.drawImage(tmp, x, y, slotW, slotH);
-        } else {
-          ctx.drawImage(img, sx, sy, sw, sh, x, y, slotW, slotH);
-        }
-        res();
-      };
-      img.onerror = res;
-      img.src = src;
-    }))
-  );
-
-  // ── Stickers ─────────────────────────────────────────────────────────────────
-  if (selectedSticker && STICKER_SRCS[selectedSticker]) {
-    const placements = getStickerPlacements(selectedSticker);
-    // sticker size mirrors CSS: clamp(48px, 34%, 88px) — use 34% of strip width
-    const stickerSize = canvasW * 0.34;
-
-    await new Promise((res) => {
-      const stickerImg       = new Image();
-      stickerImg.crossOrigin = "anonymous";
-      stickerImg.onload      = () => {
-        for (const p of placements) {
-          // Convert % positions to canvas pixels
-          const cx = (p.left / 100) * canvasW;
-          const cy = (p.top  / 100) * canvasH;
-
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.rotate((p.rotate * Math.PI) / 180);
-          ctx.scale(p.scale, p.scale);
-          // Draw centered on the placement point
-          ctx.drawImage(
-            stickerImg,
-            -stickerSize / 2,
-            -stickerSize / 2,
-            stickerSize,
-            stickerSize
-          );
-          ctx.restore();
-        }
-        res();
-      };
-      stickerImg.onerror = res;
-      stickerImg.src     = STICKER_SRCS[selectedSticker];
-    });
-  }
-
-  // ── Footer text ─────────────────────────────────────────────────────────────
-  const fontSize = 11 * SCALE;
-  ctx.font         = `${fontSize}px 'Press Start 2P', monospace`;
-  ctx.fillStyle    = "#8198ed";
-  ctx.textAlign    = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(footerText ?? "OmoideCam", canvasW / 2, canvasH - FOOTER_H);
-
-  return new Promise((res) => canvas.toBlob(res, "image/png"));
-}
-
-// ── Component ─────────────────────────────────────────────────────────────────
 export default function DownloadComponents({
-  cloudinaryPhotos,
   rawPhotos,
-  selectedFilter,
-  cssFilter,
+  filterId,
   bgSrc,
   footerText,
+  translationId,
   cols,
-  selectedSticker, // ← new prop
+  selectedSticker,
   disabled,
 }) {
-  const [qrUrl,     setQrUrl]     = useState(null);
+  const [qrUrl, setQrUrl] = useState(null);
+  const [shareUrl, setShareUrl] = useState(null);
   const [qrLoading, setQrLoading] = useState(false);
+  const [qrStatus, setQrStatus] = useState("waiting"); // waiting | connected | sending | sent | relay-error
+  const [qrProgress, setQrProgress] = useState(0);
+  const [copied, setCopied] = useState(false);
   const [dlLoading, setDlLoading] = useState(false);
   const [expiresAt, setExpiresAt] = useState(null);
-  const [timeLeft,  setTimeLeft]  = useState(null);
-  const [error,     setError]     = useState(null);
-  const qrCanvasRef               = useRef(null);
-  const timerRef                  = useRef(null);
+  const [timeLeft, setTimeLeft] = useState(null);
+  const [error, setError] = useState(null);
 
+  const hostRef = useRef(null);
+  const timerRef = useRef(null);
+
+  const closeQrModal = useCallback(() => {
+    if (hostRef.current) {
+      hostRef.current.close();
+      hostRef.current = null;
+    }
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setQrUrl(null);
+    setShareUrl(null);
+    setQrLoading(false);
+    setQrStatus("waiting");
+    setQrProgress(0);
+    setExpiresAt(null);
+    setTimeLeft(null);
+    setCopied(false);
+  }, []);
+
+  // Clean up P2P room on unmount
+  useEffect(() => {
+    return () => {
+      if (hostRef.current) {
+        hostRef.current.close();
+        hostRef.current = null;
+      }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+      }
+    };
+  }, []);
+
+  // Countdown timer for QR modal
   useEffect(() => {
     if (!expiresAt) return;
     function tick() {
       const secs = Math.max(0, expiresAt - Math.floor(Date.now() / 1000));
       setTimeLeft(secs);
       if (secs === 0) {
-        setQrUrl(null);
-        setExpiresAt(null);
-        clearInterval(timerRef.current);
+        closeQrModal();
       }
     }
     tick();
     timerRef.current = setInterval(tick, 1000);
-    return () => clearInterval(timerRef.current);
-  }, [expiresAt]);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [expiresAt, closeQrModal]);
 
   async function handleDownload() {
-    if (disabled || !rawPhotos?.length) return;
+    if (disabled || !rawPhotos?.length || dlLoading) return;
     setDlLoading(true);
     setError(null);
     try {
       const blob = await compositeStrip({
-        photos:          rawPhotos,
-        cols:            cols ?? 1,
-        bgSrc:           bgSrc ?? null,
-        footerText:      footerText ?? "OmoideCam",
-        cssFilter:       cssFilter ?? "",
+        photos: rawPhotos,
+        cols: cols ?? 1,
+        bgSrc: bgSrc ?? null,
+        footerText: footerText ?? "OmoideCam",
+        translationId: translationId ?? "en",
+        filterId: filterId ?? "none",
         selectedSticker: selectedSticker ?? null,
       });
-      const url = URL.createObjectURL(blob);
-      const a   = document.createElement("a");
-      a.href     = url;
-      a.download = "omoidecam_strip.png";
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, "omoidecam_strip.png");
     } catch (err) {
-      setError("Download failed: " + err.message);
+      setError("Download failed: " + (err?.message || "Unknown error"));
     } finally {
       setDlLoading(false);
     }
   }
 
   async function handleGenerateQR() {
-    if (!cloudinaryPhotos?.length || qrLoading) return;
+    if (disabled || !rawPhotos?.length || qrLoading) return;
+
+    // Close any previous P2P host before creating a fresh one
+    closeQrModal();
     setQrLoading(true);
     setError(null);
-    setQrUrl(null);
 
     try {
-      const res = await fetch("/api/generate-download-token", {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({
-          publicIds:       cloudinaryPhotos.map((p) => p.publicId),
-          filter:          selectedFilter ?? null,
-          cols:            cols ?? 1,
-          footerText:      footerText ?? "OmoideCam",
-          selectedSticker: selectedSticker ?? null,
-          bgSrc:           bgSrc ?? null,
-        }),
+      const blob = await compositeStrip({
+        photos: rawPhotos,
+        cols: cols ?? 1,
+        bgSrc: bgSrc ?? null,
+        footerText: footerText ?? "OmoideCam",
+        translationId: translationId ?? "en",
+        filterId: filterId ?? "none",
+        selectedSticker: selectedSticker ?? null,
       });
 
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to generate token");
-
-      const qrTarget  = `${window.location.origin}/download?token=${data.tokenId}`;
-      const container = qrCanvasRef.current;
-      container.innerHTML = "";
-
-      // eslint-disable-next-line no-undef
-      new QRCode(container, {
-        text:         qrTarget,
-        width:        QR_SIZE,
-        height:       QR_SIZE,
-        colorDark:    "#000000",
-        colorLight:   "#ffffff",
-        correctLevel: QRCode.CorrectLevel.L,
+      const host = await hostStripForQR(blob, {
+        onStatus: (status) => setQrStatus(status),
+        onProgress: (pct) => setQrProgress(pct),
       });
 
-      setTimeout(() => {
-        const el = container.querySelector("img") ?? container.querySelector("canvas");
-        if (el) setQrUrl(el.src ?? el.toDataURL());
-        setExpiresAt(data.expiresAt);
-        setQrLoading(false);
-      }, 80);
+      hostRef.current = host;
 
+      const qrDataUrl = await QRCode.toDataURL(host.shareUrl, {
+        width: 320,
+        margin: 4,
+        errorCorrectionLevel: "M",
+        color: {
+          dark: "#000000",
+          light: "#ffffff",
+        },
+      });
+
+      setShareUrl(host.shareUrl);
+      setQrUrl(qrDataUrl);
+      setExpiresAt(Math.floor(Date.now() / 1000) + QR_TTL_SECONDS);
     } catch (err) {
-      setError(err.message);
+      closeQrModal();
+      setError("QR failed: " + (err?.message || "Could not create QR code"));
+    } finally {
       setQrLoading(false);
+    }
+  }
+
+  async function handleCopyLink() {
+    if (!shareUrl) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback copy
+      const input = document.createElement("input");
+      input.value = shareUrl;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   }
 
@@ -301,7 +175,23 @@ export default function DownloadComponents({
     return `${m}:${s}`;
   }
 
-  const isReady = !disabled && (rawPhotos?.length > 0 || cloudinaryPhotos?.length > 0);
+  const isLocalhost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
+
+  const isReady = !disabled && rawPhotos?.length > 0;
+
+  const statusText =
+    qrStatus === "connected"
+      ? "Phone connected! Preparing..."
+      : qrStatus === "sending"
+      ? `Sending photo strip... ${qrProgress}%`
+      : qrStatus === "sent"
+      ? "Sent to phone! Open for more scans"
+      : qrStatus === "relay-error"
+      ? "Network issue — check connection"
+      : "Ready — scan with your camera";
 
   return (
     <>
@@ -427,14 +317,12 @@ export default function DownloadComponents({
         }
 
         .dc-error {
-          font-size: clamp(0.22rem, 0.6vw, 0.38rem);
-          color: #ed8181;
+          font-size: clamp(0.26rem, 0.7vw, 0.42rem);
+          color: #ed7070;
           text-align: center;
           letter-spacing: 0.5px;
           line-height: 1.8;
         }
-
-        .dc-qr-hidden { display: none; }
 
         .dc-modal-backdrop {
           position: fixed;
@@ -446,7 +334,7 @@ export default function DownloadComponents({
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 20px;
+          padding: 16px;
           animation: dcBackdropIn 0.2s ease both;
         }
 
@@ -460,13 +348,15 @@ export default function DownloadComponents({
           border: 3px solid #8198ed;
           border-radius: 18px;
           box-shadow: 0 12px 48px rgba(91, 111, 188, 0.4), 0 4px 16px rgba(0,0,0,0.15);
-          padding: clamp(24px, 4vw, 40px);
+          padding: clamp(20px, 4vw, 34px);
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: clamp(16px, 2.5vw, 24px);
+          gap: clamp(12px, 2vw, 18px);
           position: relative;
-          width: min(90vw, 420px);
+          width: min(92vw, 420px);
+          max-height: 92dvh;
+          overflow-y: auto;
           animation: dcModalIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
         }
 
@@ -515,7 +405,7 @@ export default function DownloadComponents({
           background: #ffffff;
           border: 3px solid #d4dcf7;
           border-radius: 12px;
-          padding: 14px;
+          padding: 10px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -523,27 +413,90 @@ export default function DownloadComponents({
 
         .dc-modal-qr-wrap img {
           display: block;
-          width: clamp(240px, 55vw, 300px);
-          height: clamp(240px, 55vw, 300px);
+          width: clamp(220px, 58vw, 280px);
+          height: clamp(220px, 58vw, 280px);
           image-rendering: pixelated;
+        }
+
+        .dc-modal-status {
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.28rem, 0.9vw, 0.42rem);
+          color: #5b7fcb;
+          background: #eef2ff;
+          border: 2px solid #c4d0f8;
+          border-radius: 8px;
+          padding: 8px 12px;
+          text-align: center;
+          line-height: 1.7;
+        }
+
+        .dc-modal-status--sent {
+          color: #2f855a;
+          background: #ebfaf2;
+          border-color: #9ae6b4;
+        }
+
+        .dc-modal-status--error {
+          color: #d64545;
+          background: #fff0f0;
+          border-color: #f5b5b5;
         }
 
         .dc-modal-hint {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.24rem, 0.8vw, 0.42rem);
+          font-size: clamp(0.24rem, 0.8vw, 0.4rem);
           color: #8792c4;
-          letter-spacing: 1px;
+          letter-spacing: 0.5px;
           text-align: center;
           line-height: 2;
           white-space: pre-line;
         }
 
-        .dc-modal-timer { font-family: 'Press Start 2P', monospace; font-size: clamp(0.38rem, 1.1vw, 0.62rem); color: #8198ed; letter-spacing: 3px; }
+        .dc-modal-warn {
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.22rem, 0.7vw, 0.34rem);
+          color: #b7791f;
+          background: #fefcbf;
+          border: 2px solid #f6e05e;
+          border-radius: 8px;
+          padding: 8px 10px;
+          text-align: center;
+          line-height: 1.8;
+        }
+
+        .dc-modal-footer-row {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+
+        .dc-copy-btn {
+          background: #d4dcf7;
+          border: 2px solid #8198ed;
+          border-radius: 8px;
+          padding: 8px 12px;
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.28rem, 0.8vw, 0.42rem);
+          color: #5b7fcb;
+          cursor: pointer;
+          transition: background 0.12s;
+        }
+
+        .dc-copy-btn:hover { background: #c4d0f8; }
+
+        .dc-modal-timer {
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.36rem, 1.1vw, 0.56rem);
+          color: #8198ed;
+          letter-spacing: 2px;
+        }
         .dc-modal-timer--warning { color: #ed7070; }
 
         .dc-modal-spinner {
-          width: clamp(240px, 55vw, 300px);
-          height: clamp(240px, 55vw, 300px);
+          width: clamp(220px, 58vw, 280px);
+          height: clamp(220px, 58vw, 280px);
           display: flex; align-items: center; justify-content: center;
         }
 
@@ -557,8 +510,6 @@ export default function DownloadComponents({
 
         @keyframes dcSpin { to { transform: rotate(360deg); } }
       `}</style>
-
-      <div ref={qrCanvasRef} className="dc-qr-hidden" />
 
       <div className="dc-root">
         <div className="dc-actions">
@@ -575,7 +526,7 @@ export default function DownloadComponents({
           <div className="dc-qr-portal">
             <button
               className="dc-qr-btn"
-              disabled={!isReady || qrLoading || !cloudinaryPhotos?.length}
+              disabled={!isReady || qrLoading}
               onClick={handleGenerateQR}
               title="Scan QR on your phone to download"
             >
@@ -590,14 +541,18 @@ export default function DownloadComponents({
       {(qrLoading || qrUrl) && typeof document !== "undefined" && createPortal(
         <div
           className="dc-modal-backdrop"
-          onClick={(e) => { if (e.target === e.currentTarget) { setQrUrl(null); setQrLoading(false); } }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeQrModal();
+          }}
         >
           <div className="dc-modal">
             <button
               className="dc-modal-close"
-              onClick={() => { setQrUrl(null); setQrLoading(false); }}
+              onClick={closeQrModal}
               aria-label="Close"
-            >✕</button>
+            >
+              ✕
+            </button>
 
             <p className="dc-modal-title">Scan to Download</p>
 
@@ -613,12 +568,42 @@ export default function DownloadComponents({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={qrUrl} alt="QR code for download" />
                 </div>
-                <span className={`dc-modal-timer${timeLeft !== null && timeLeft < 60 ? " dc-modal-timer--warning" : ""}`}>
-                  Expires in {timeLeft !== null ? formatTime(timeLeft) : "--:--"}
-                </span>
+
+                <div
+                  className={`dc-modal-status${
+                    qrStatus === "sent"
+                      ? " dc-modal-status--sent"
+                      : qrStatus === "relay-error"
+                      ? " dc-modal-status--error"
+                      : ""
+                  }`}
+                >
+                  {statusText}
+                </div>
+
+                <div className="dc-modal-footer-row">
+                  <span
+                    className={`dc-modal-timer${
+                      timeLeft !== null && timeLeft < 60 ? " dc-modal-timer--warning" : ""
+                    }`}
+                  >
+                    {timeLeft !== null ? formatTime(timeLeft) : "--:--"}
+                  </span>
+
+                  <button className="dc-copy-btn" onClick={handleCopyLink}>
+                    {copied ? "Copied!" : "Copy Link"}
+                  </button>
+                </div>
+
                 <span className="dc-modal-hint">
-                  {"Open your phone camera and point\nit at the QR code to download\nyour photo strip as a PNG."}
+                  {"Keep this popup open while scanning!\nPhotos transfer directly to your phone\nwith no server upload."}
                 </span>
+
+                {isLocalhost && (
+                  <span className="dc-modal-warn">
+                    Localhost link: phones can only scan this once deployed or via your LAN IP. You can test using Copy Link in another tab!
+                  </span>
+                )}
               </>
             )}
           </div>

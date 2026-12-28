@@ -1,84 +1,126 @@
 "use client";
 
-import { useRef, useState } from "react";
-import Image from "next/image";
+import { useRef, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { processImageFile } from "@/lib/image_utils";
+import {
+  saveStripPhotos,
+  saveUploadDraft,
+  loadUploadDraft,
+} from "@/lib/session_storage";
 
 export default function UploadPhotosComponent({ layout, onBack }) {
   const router = useRouter();
   const fileInputRef = useRef(null);
-  const [photos, setPhotos] = useState(
-    Array(layout?.photos ?? 4).fill(null)
-  );
 
+  const layoutId = layout?.id ?? "2x6-4";
   const totalSlots = layout?.photos ?? 4;
   const cols = layout?.cols ?? 1;
+
+  const [photos, setPhotos] = useState(() => Array(totalSlots).fill(null));
+  const [processing, setProcessing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Restore draft photos if the user reloaded within the same browser session
+  useEffect(() => {
+    let active = true;
+    loadUploadDraft(layoutId).then((draft) => {
+      if (!active || !draft) return;
+      const padded = Array.from({ length: totalSlots }, (_, i) => draft[i] ?? null);
+      setPhotos(padded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [layoutId, totalSlots]);
 
   const firstEmpty = photos.findIndex((p) => p === null);
   const isFull = firstEmpty === -1;
   const remaining = photos.filter((p) => p === null).length;
 
   function handleUploadClick() {
-    if (isFull) return;
+    if (isFull || processing) return;
     fileInputRef.current?.click();
   }
 
-  function handleFileChange(e) {
-    // Always single-select — one file per picker open, fills the next empty slot
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setPhotos((prev) => {
-      const next = [...prev];
-      const emptyIdx = next.findIndex((p) => p === null);
-      if (emptyIdx === -1) return prev;
-      next[emptyIdx] = URL.createObjectURL(file);
-      return next;
-    });
-
-    // Reset so the same file can be picked again if needed
+  async function handleFileChange(e) {
+    const files = Array.from(e.target.files ?? []);
+    // Reset input immediately so the same file can be re-picked
     e.target.value = "";
+    if (!files.length) return;
+
+    setProcessing(true);
+    setError(null);
+
+    try {
+      const next = [...photos];
+      let failedCount = 0;
+
+      // Process sequentially to avoid mobile canvas memory spikes on 3–8 high-res photos
+      for (const file of files) {
+        const emptyIdx = next.findIndex((p) => p === null);
+        if (emptyIdx === -1) break;
+
+        try {
+          const dataUrl = await processImageFile(file);
+          next[emptyIdx] = dataUrl;
+        } catch {
+          failedCount++;
+        }
+      }
+
+      setPhotos(next);
+      await saveUploadDraft(layoutId, next);
+
+      if (failedCount > 0) {
+        setError(
+          failedCount === 1
+            ? "1 photo couldn't be read. Try a JPG or PNG image."
+            : `${failedCount} photos couldn't be read. Try JPG or PNG images.`
+        );
+      }
+    } catch {
+      setError("Failed to process selected photo. Please try again.");
+    } finally {
+      setProcessing(false);
+    }
   }
 
-  function handleRemove(idx) {
-    setPhotos((prev) => {
-      const next = [...prev];
-      URL.revokeObjectURL(next[idx]);
-      next[idx] = null;
-      const filled = next.filter(Boolean);
-      return [...filled, ...Array(totalSlots - filled.length).fill(null)];
-    });
+  async function handleRemove(idx) {
+    const next = [...photos];
+    next[idx] = null;
+    const filled = next.filter(Boolean);
+    const compacted = [...filled, ...Array(totalSlots - filled.length).fill(null)];
+    setPhotos(compacted);
+    setError(null);
+    await saveUploadDraft(layoutId, compacted);
   }
 
   async function handleConfirm() {
-    if (!isFull) return;
+    if (!isFull || confirming || processing) return;
+    setConfirming(true);
+    setError(null);
 
-    const dataUrls = await Promise.all(
-      photos.map((src) =>
-        new Promise((resolve) => {
-          const img = new window.Image();
-          img.crossOrigin = "anonymous";
-          img.onload = () => {
-            const canvas = document.createElement("canvas");
-            canvas.width  = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-            canvas.getContext("2d").drawImage(img, 0, 0);
-            resolve(canvas.toDataURL("image/jpeg", 0.92));
-          };
-          img.onerror = () => resolve(src);
-          img.src = src;
-        })
-      )
-    );
+    try {
+      const validPhotos = photos.filter(Boolean);
+      await saveStripPhotos(validPhotos, {
+        id: layoutId,
+        cols,
+        photos: totalSlots,
+      });
+      await saveUploadDraft(layoutId, []);
 
-    sessionStorage.setItem("omoidecam_photos", JSON.stringify(dataUrls));
-
-    const params = new URLSearchParams({
-      layout: layout?.id ?? "2x6-4",
-      cols:   String(cols),
-      photos: String(totalSlots),
-    });
-    router.push(`/customize?${params.toString()}`);
+      const params = new URLSearchParams({
+        layout: layoutId,
+        cols: String(cols),
+        photos: String(totalSlots),
+      });
+      router.push(`/customize?${params.toString()}`);
+    } catch {
+      setError("Could not save photos locally. Please try again.");
+      setConfirming(false);
+    }
   }
 
   return (
@@ -96,10 +138,8 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           overflow: hidden;
           display: flex;
           flex-direction: column;
-          /* Width: fluid between 300px and 720px */
           width: clamp(300px, 88vw, 720px);
-          /* Height: never taller than viewport, internal content scrolls */
-          max-height: 90vh;
+          max-height: 90dvh;
           animation: upPopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
         }
 
@@ -154,7 +194,6 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           align-items: flex-start;
           padding: clamp(12px, 2vw, 20px);
           gap: clamp(12px, 2vw, 24px);
-          /* This is the part that scrolls when content overflows */
           overflow-y: auto;
           overflow-x: hidden;
           flex: 1;
@@ -167,10 +206,9 @@ export default function UploadPhotosComponent({ layout, onBack }) {
         .up-body::-webkit-scrollbar-track { background: #d4dcf7; border-radius: 999px; }
         .up-body::-webkit-scrollbar-thumb { background: #8198ed; border-radius: 999px; }
 
-        /* ── Drop zone — no fixed min-height, just flexible ── */
+        /* ── Drop zone ── */
         .up-drop-zone {
           flex: 1;
-          /* Minimum height: enough to feel clickable, but not page-consuming */
           min-height: clamp(120px, 22vw, 220px);
           background: #dde4f8;
           border: 3px dashed #8198ed;
@@ -180,10 +218,10 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           align-items: center;
           justify-content: center;
           gap: clamp(6px, 1vw, 12px);
+          padding: 12px;
           cursor: pointer;
           transition: background 0.15s, border-color 0.15s, transform 0.15s;
           user-select: none;
-          /* Align with preview grid top */
           align-self: stretch;
         }
 
@@ -199,13 +237,20 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           border-style: solid;
         }
 
-        .up-drop-icon { image-rendering: pixelated; opacity: 0.9; }
+        .up-drop-icon {
+          width: clamp(40px, 8vw, 64px);
+          height: clamp(40px, 8vw, 64px);
+          object-fit: contain;
+          image-rendering: pixelated;
+          opacity: 0.9;
+        }
 
         .up-drop-label {
           font-size: clamp(0.5rem, 1.5vw, 0.9rem);
           color: #5b7fcb;
           letter-spacing: 2px;
           text-align: center;
+          margin: 0;
         }
 
         .up-drop-hint {
@@ -215,6 +260,15 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           text-align: center;
           line-height: 2;
           white-space: pre-line;
+          margin: 0;
+        }
+
+        .up-error {
+          font-size: clamp(0.24rem, 0.65vw, 0.38rem);
+          color: #ed7070;
+          text-align: center;
+          line-height: 1.8;
+          margin: 0;
         }
 
         /* ── Right preview column ── */
@@ -224,7 +278,6 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           align-items: center;
           gap: clamp(6px, 1vw, 12px);
           flex-shrink: 0;
-          /* Width scales with viewport, never too wide */
           width: clamp(110px, 28vw, 210px);
         }
 
@@ -251,7 +304,15 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           overflow: visible;
         }
 
-        .up-preview-slot img { border-radius: 2px; object-fit: cover; }
+        .up-preview-img {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          border-radius: 2px;
+          display: block;
+        }
 
         .up-remove-btn {
           position: absolute;
@@ -277,7 +338,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
 
         .up-remove-btn:hover { background: #ff4444; transform: scale(1.15); }
 
-        /* ── Actions bar — always pinned at bottom ── */
+        /* ── Actions bar ── */
         .up-actions {
           display: flex;
           flex-direction: row;
@@ -375,11 +436,10 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           box-shadow: 2px 2px 0px #5b6fbc;
         }
 
-        /* ── Mobile: stack drop zone above preview ── */
+        /* ── Mobile ── */
         @media (max-width: 520px) {
           .up-window {
-            /* Use full screen height on mobile */
-            max-height: 96vh;
+            max-height: 94dvh;
             width: 96vw;
           }
 
@@ -389,17 +449,12 @@ export default function UploadPhotosComponent({ layout, onBack }) {
           }
 
           .up-drop-zone {
-            min-height: clamp(100px, 30vw, 160px);
+            min-height: clamp(100px, 28vw, 150px);
             align-self: auto;
           }
 
           .up-right {
             width: 100%;
-          }
-
-          /* Make preview grid show slots side by side on mobile */
-          .up-preview-grid {
-            /* cols already set inline via style prop */
           }
         }
       `}</style>
@@ -408,6 +463,7 @@ export default function UploadPhotosComponent({ layout, onBack }) {
         ref={fileInputRef}
         type="file"
         accept="image/*"
+        multiple
         style={{ display: "none" }}
         onChange={handleFileChange}
       />
@@ -427,23 +483,24 @@ export default function UploadPhotosComponent({ layout, onBack }) {
         <div className="up-body">
           {/* Drop zone */}
           <div
-            className={`up-drop-zone${isFull ? " up-drop-zone--full" : ""}`}
+            className={`up-drop-zone${isFull || processing ? " up-drop-zone--full" : ""}`}
             onClick={handleUploadClick}
           >
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src="/assets/icons/upload_icon.png"
               alt="Upload"
-              width={clampIconSize()}
-              height={clampIconSize()}
               className="up-drop-icon"
-              style={{ imageRendering: "pixelated" }}
             />
-            <p className="up-drop-label">UPLOAD</p>
+            <p className="up-drop-label">{processing ? "LOADING..." : "UPLOAD"}</p>
             <p className="up-drop-hint">
-              {isFull
+              {processing
+                ? "Preparing your photos..."
+                : isFull
                 ? `All ${totalSlots} slots filled!`
-                : `Click to add photos\n(${totalSlots - photos.filter(Boolean).length} of ${totalSlots} remaining)`}
+                : `Tap to add photos\n(${remaining} of ${totalSlots} remaining)`}
             </p>
+            {error && <p className="up-error">{error}</p>}
           </div>
 
           {/* Preview strip */}
@@ -458,16 +515,18 @@ export default function UploadPhotosComponent({ layout, onBack }) {
                 <div key={idx} className="up-preview-slot">
                   {src ? (
                     <>
-                      <Image
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
                         src={src}
                         alt={`Photo ${idx + 1}`}
-                        fill
-                        sizes="120px"
-                        style={{ objectFit: "cover", borderRadius: "2px" }}
+                        className="up-preview-img"
                       />
                       <button
                         className="up-remove-btn"
-                        onClick={(e) => { e.stopPropagation(); handleRemove(idx); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemove(idx);
+                        }}
                         title="Remove photo"
                       >
                         x
@@ -483,30 +542,21 @@ export default function UploadPhotosComponent({ layout, onBack }) {
         {/* Actions — pinned to bottom */}
         <div className="up-actions">
           <div className="up-btn-portal">
-            <button className="up-back-btn" onClick={onBack}>
+            <button className="up-back-btn" onClick={onBack} disabled={confirming}>
               ← Back
             </button>
           </div>
           <div className="up-btn-portal">
             <button
               className="up-confirm-btn"
-              disabled={!isFull}
+              disabled={!isFull || processing || confirming}
               onClick={handleConfirm}
             >
-              Confirm ›
+              {confirming ? "Saving..." : "Confirm ›"}
             </button>
           </div>
         </div>
       </div>
     </>
   );
-}
-
-// Helper: returns a reasonable icon size without CSS clamp in JSX prop
-function clampIconSize() {
-  if (typeof window === "undefined") return 56;
-  const vw = window.innerWidth;
-  if (vw < 400) return 40;
-  if (vw < 640) return 52;
-  return 64;
 }

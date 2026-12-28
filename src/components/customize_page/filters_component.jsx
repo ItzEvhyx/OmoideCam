@@ -1,35 +1,15 @@
 "use client";
 
-import Image from "next/image";
-import { getFilteredUrl, FILTERS } from "@/lib/cloudinary_filter";
+import { FILTERS, FILTER_ORDER } from "@/lib/filters";
 
-// The order to display filters — matches the 15 from your spec
-const FILTER_ORDER = [
-  "none",
-  "al_dente",
-  "athena",
-  "audrey",
-  "aurora",
-  "daguerre",
-  "eucalyptus",
-  "fes",
-  "frost",
-  "hairspray",
-  "hokusai",
-  "grayscale",
-  "sepia",
-  "blur",
-  "sharpen",
-  "pixelate",
-];
+const FALLBACK_PREVIEW = "/assets/images/placeholder_image.png";
 
-// Cloudinary sample image used as the default preview for each filter
-// Replace with a real publicId once you have uploads working
-const PREVIEW_PUBLIC_ID = "samples/woman-on-a-football-field";
-
-export default function FiltersComponent({ selectedFilter, onFilterSelect, userPhotoPublicId }) {
-  // Use the first uploaded photo as preview if available, else fall back to sample
-  const previewId = userPhotoPublicId || PREVIEW_PUBLIC_ID;
+export default function FiltersComponent({
+  selectedFilter,
+  onFilterSelect,
+  previewPhoto,
+}) {
+  const thumbSrc = previewPhoto || FALLBACK_PREVIEW;
 
   return (
     <>
@@ -72,14 +52,14 @@ export default function FiltersComponent({ selectedFilter, onFilterSelect, userP
           border-radius: 999px;
         }
 
-        /* The grid itself — 2 rows, auto columns, never wraps to more rows */
+        /* 2 rows, auto columns, never wraps to more rows */
         .fc-grid {
           display: grid;
           grid-template-rows: repeat(2, 1fr);
           grid-auto-flow: column;
           grid-auto-columns: clamp(72px, 10vw, 100px);
           gap: clamp(6px, 1vw, 10px);
-          width: max-content; /* lets it grow past parent width → triggers scroll */
+          width: max-content;
         }
 
         .fc-item {
@@ -100,6 +80,13 @@ export default function FiltersComponent({ selectedFilter, onFilterSelect, userP
           overflow: hidden;
           transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
           flex-shrink: 0;
+        }
+
+        .fc-thumb-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
         }
 
         .fc-item:hover .fc-thumb {
@@ -157,18 +144,6 @@ export default function FiltersComponent({ selectedFilter, onFilterSelect, userP
         .fc-item--active .fc-label {
           color: #5b7fcb;
         }
-
-        /* Empty thumb placeholder (before images load) */
-        .fc-thumb-placeholder {
-          width: 100%; height: 100%;
-          background: linear-gradient(135deg, #dde4f8 0%, #c8d3f5 100%);
-          animation: fcShimmer 1.6s ease-in-out infinite;
-        }
-
-        @keyframes fcShimmer {
-          0%, 100% { opacity: 0.7; }
-          50%       { opacity: 1; }
-        }
       `}</style>
 
       <div className="fc-root">
@@ -177,9 +152,8 @@ export default function FiltersComponent({ selectedFilter, onFilterSelect, userP
         <div className="fc-scroll-outer">
           <div className="fc-grid">
             {FILTER_ORDER.map((filterId) => {
-              const filter  = FILTERS[filterId];
+              const filter = FILTERS[filterId];
               const isActive = selectedFilter === filterId;
-              const thumbUrl = getFilteredUrl(previewId, filterId, { width: 200 });
 
               return (
                 <div
@@ -189,14 +163,15 @@ export default function FiltersComponent({ selectedFilter, onFilterSelect, userP
                   title={filter?.label ?? "Original"}
                 >
                   <div className="fc-thumb">
-                    <Image
-                      src={thumbUrl}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={thumbSrc}
                       alt={filter?.label ?? "Original"}
-                      fill
-                      sizes="100px"
-                      style={{ objectFit: "cover" }}
-                      // Show placeholder while loading
-                      placeholder="empty"
+                      className="fc-thumb-img"
+                      style={{
+                        filter: filter?.css || "none",
+                        imageRendering: filterId === "pixelate" ? "pixelated" : "auto",
+                      }}
                     />
                     {isActive && (
                       <div className="fc-thumb-check">

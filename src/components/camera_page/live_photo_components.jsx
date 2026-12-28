@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
+import { captureVideoFrame } from "@/lib/image_utils";
 
 // ─── Filter catalogue ─────────────────────────────────────────────────────────
 const FILTERS = [
@@ -410,24 +411,18 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
   // ── Photo capture ──────────────────────────────────────────────────────────
   const takePhoto = useCallback(() => {
-    if (!videoRef.current || !canvasRef.current) return;
-    const video  = videoRef.current;
-    const canvas = canvasRef.current;
-    canvas.width  = video.videoWidth  || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext("2d");
+    if (!videoRef.current) return;
+    const video = videoRef.current;
 
-    ctx.save();
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    ctx.restore();
-
-    if (activeFilterRef.current !== "none" && overlayRef.current) {
-      ctx.drawImage(overlayRef.current, 0, 0, canvas.width, canvas.height);
+    let dataUrl;
+    try {
+      const overlay = activeFilterRef.current !== "none" ? overlayRef.current : null;
+      dataUrl = captureVideoFrame(video, overlay, { maxDim: 1200, quality: 0.88 });
+    } catch (err) {
+      console.error("Photo capture failed:", err);
+      return;
     }
 
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
     setFlash(true);
     setTimeout(() => setFlash(false), 280);
 

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useState, useRef, useCallback } from "react";
 
 const LAYOUTS = [
@@ -23,11 +22,13 @@ function StripPreview({ layout, focus }) {
       >
         {slots.map((_, i) => (
           <div key={i} className="strip-photo-slot">
-            <Image
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
               src="/assets/images/placeholder_image.png"
               alt="placeholder"
-              fill
-              style={{ objectFit: "cover" }}
+              loading="eager"
+              decoding="async"
+              className="strip-photo-img"
             />
           </div>
         ))}
@@ -234,6 +235,15 @@ export default function StripLayout({ onSelect, onBack }) {
           overflow: hidden;
         }
 
+        .strip-photo-img {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+
         /* ── Thick polaroid footer — matches customize page preview ── */
         .strip-footer-bar {
           /* Generous top padding = the thick white polaroid bottom */
@@ -427,7 +437,7 @@ export default function StripLayout({ onSelect, onBack }) {
             <div
               key={i}
               className={`sl-dot ${i === focusIdx ? "sl-dot--active" : ""}`}
-              onClick={() => setFocusIdx(i)}
+              onClick={() => scrollToIdx(i)}
               style={{ cursor: "pointer" }}
             />
           ))}
