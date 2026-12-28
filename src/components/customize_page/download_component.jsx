@@ -578,11 +578,6 @@ export default function DownloadComponents({
           font-family: var(--font-geist-sans), system-ui, sans-serif;
         }
 
-        .dc-retake-badge {
-          font-size: 2rem;
-          line-height: 1;
-        }
-
         .dc-retake-title {
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(0.72rem, 1.8vw, 0.96rem);
@@ -778,7 +773,6 @@ export default function DownloadComponents({
           }}
         >
           <div className="dc-retake-modal" role="dialog" aria-modal="true" aria-label="Retake photo strip prompt">
-            <div className="dc-retake-badge">✦</div>
             <h3 className="dc-retake-title">
               {retakePrompt === "qr" ? "Sent to Your Phone!" : "Photo Strip Saved!"}
             </h3>
