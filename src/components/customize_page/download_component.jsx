@@ -13,8 +13,10 @@ const QR_TTL_SECONDS = 600; // 10 minutes
 export default function DownloadComponents({
   rawPhotos,
   filterId,
+  filterAdjustments,
   bgSrc,
   footerText,
+  footerColor,
   translationId,
   cols,
   placedStickers,
@@ -107,8 +109,10 @@ export default function DownloadComponents({
         cols: cols ?? 1,
         bgSrc: bgSrc ?? null,
         footerText: footerText ?? "OmoideCam",
+        footerColor: footerColor ?? "#8198ed",
         translationId: translationId ?? "en",
         filterId: filterId ?? "none",
+        filterAdjustments: filterAdjustments ?? null,
         placedStickers: placedStickers ?? [],
       });
       triggerBlobDownload(blob, "omoidecam_strip.png");
@@ -137,8 +141,10 @@ export default function DownloadComponents({
         cols: cols ?? 1,
         bgSrc: bgSrc ?? null,
         footerText: footerText ?? "OmoideCam",
+        footerColor: footerColor ?? "#8198ed",
         translationId: translationId ?? "en",
         filterId: filterId ?? "none",
+        filterAdjustments: filterAdjustments ?? null,
         placedStickers: placedStickers ?? [],
       });
 

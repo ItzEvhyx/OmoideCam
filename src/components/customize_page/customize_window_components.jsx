@@ -3,7 +3,12 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { getFilterCss } from "@/lib/filters";
-import { getStripDimensions } from "@/lib/strip_compositor";
+import { getStripDimensions, drawFilteredSlot } from "@/lib/strip_compositor";
+import {
+  DEFAULT_ADJUSTMENTS,
+  normalizeAdjustments,
+  hasActiveAdjustments,
+} from "@/lib/photo_adjustments";
 import { loadStripSession, saveCustomizeState } from "@/lib/session_storage";
 import FiltersComponent from "@/components/customize_page/filters_component";
 import FrameBackground, { getBgSrc } from "@/components/customize_page/frame_background";
@@ -33,6 +38,77 @@ function makeStickerUid() {
   return `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
+// Lightweight 60fps canvas slot used when any photographic adjustment slider is active
+function AdjustedPhotoSlot({ src, alt, filterId, cssFilter, adjustments }) {
+  const canvasRef = useRef(null);
+  const imgRef = useRef(null);
+  const loadedSrcRef = useRef(null);
+  const needsCanvas = hasActiveAdjustments(adjustments) || filterId === "pixelate";
+
+  const paint = useCallback(() => {
+    const canvas = canvasRef.current;
+    const img = imgRef.current;
+    if (!canvas || !img || !img.naturalWidth) return;
+    const w = 420;
+    const h = 280;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    drawFilteredSlot(ctx, img, 0, 0, w, h, filterId, adjustments);
+  }, [filterId, adjustments]);
+
+  useEffect(() => {
+    if (!needsCanvas || !src) return;
+    let rafId = null;
+
+    const schedulePaint = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => paint());
+    };
+
+    if (loadedSrcRef.current === src && imgRef.current?.naturalWidth) {
+      schedulePaint();
+    } else {
+      const img = new window.Image();
+      img.onload = () => {
+        imgRef.current = img;
+        loadedSrcRef.current = src;
+        schedulePaint();
+      };
+      img.src = src;
+    }
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [needsCanvas, src, paint]);
+
+  if (!needsCanvas) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt={alt}
+        className="cw-slot-img"
+        draggable={false}
+        style={{ filter: cssFilter || "none" }}
+      />
+    );
+  }
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-label={alt}
+      className="cw-slot-img"
+    />
+  );
+}
+
 export default function CustomizeWindowComponent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -44,11 +120,14 @@ export default function CustomizeWindowComponent() {
   const [layoutCols,          setLayoutCols]          = useState(paramCols || 1);
   const [layoutPhotos,        setLayoutPhotos]        = useState(paramPhotos || 4);
   const [selectedFilter,      setSelectedFilter]      = useState("none");
+  const [filterAdjustments,   setFilterAdjustments]   = useState(() => ({ ...DEFAULT_ADJUSTMENTS }));
+  const [showAdjustments,     setShowAdjustments]     = useState(false);
   const [selectedBg,          setSelectedBg]          = useState(null);
   const [customBg,            setCustomBg]            = useState(null);
   const [placedStickers,      setPlacedStickers]      = useState([]);
   const [activeStickerUid,    setActiveStickerUid]    = useState(null);
   const [selectedTranslation, setSelectedTranslation] = useState("en");
+  const [footerColor,         setFooterColor]         = useState("#8198ed");
   const [loadingSession,      setLoadingSession]      = useState(true);
 
   const hydratedRef = useRef(false);
@@ -72,11 +151,18 @@ export default function CustomizeWindowComponent() {
         }
 
         if (customize) {
-          setSelectedFilter(customize.selectedFilter ?? "none");
+          const restoredFilter = customize.selectedFilter ?? "none";
+          const restoredAdj = normalizeAdjustments(customize.filterAdjustments);
+          setSelectedFilter(restoredFilter);
+          setFilterAdjustments(restoredAdj);
+          if (restoredFilter !== "none" || hasActiveAdjustments(restoredAdj)) {
+            setShowAdjustments(true);
+          }
           setSelectedBg(customize.selectedBg ?? null);
           setCustomBg(customize.customBg ?? null);
           setPlacedStickers(Array.isArray(customize.placedStickers) ? customize.placedStickers : []);
           setSelectedTranslation(customize.selectedTranslation ?? "en");
+          setFooterColor(customize.footerColor ?? "#8198ed");
         }
 
         hydratedRef.current = true;
@@ -98,12 +184,35 @@ export default function CustomizeWindowComponent() {
     if (!hydratedRef.current) return;
     saveCustomizeState({
       selectedFilter,
+      filterAdjustments,
       selectedBg,
       customBg,
       placedStickers,
       selectedTranslation,
+      footerColor,
     });
-  }, [selectedFilter, selectedBg, customBg, placedStickers, selectedTranslation]);
+  }, [
+    selectedFilter,
+    filterAdjustments,
+    selectedBg,
+    customBg,
+    placedStickers,
+    selectedTranslation,
+    footerColor,
+  ]);
+
+  const handleFilterSelect = useCallback((filterId) => {
+    setSelectedFilter(filterId);
+    setShowAdjustments(true);
+  }, []);
+
+  const handleAdjustmentChange = useCallback((key, value) => {
+    setFilterAdjustments((prev) => ({ ...prev, [key]: value }));
+  }, []);
+
+  const handleResetAdjustments = useCallback(() => {
+    setFilterAdjustments({ ...DEFAULT_ADJUSTMENTS });
+  }, []);
 
   const isWideStrip = layoutCols >= 2;
 
@@ -526,16 +635,12 @@ export default function CustomizeWindowComponent() {
                         className={`cw-strip-slot${url ? "" : " cw-strip-slot--empty"}`}
                       >
                         {url && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <AdjustedPhotoSlot
                             src={url}
                             alt={`Photo ${i + 1}`}
-                            className="cw-slot-img"
-                            draggable={false}
-                            style={{
-                              filter: cssFilter || "none",
-                              imageRendering: selectedFilter === "pixelate" ? "pixelated" : "auto",
-                            }}
+                            filterId={selectedFilter}
+                            cssFilter={cssFilter}
+                            adjustments={filterAdjustments}
                           />
                         )}
                       </div>
@@ -561,6 +666,7 @@ export default function CustomizeWindowComponent() {
                           ? " cw-strip-footer-text--bay"
                           : ""
                       }`}
+                      style={{ color: footerColor }}
                     >
                       {footerText}
                     </span>
@@ -580,8 +686,10 @@ export default function CustomizeWindowComponent() {
           <DownloadComponents
             rawPhotos={rawPhotos}
             filterId={selectedFilter}
+            filterAdjustments={filterAdjustments}
             bgSrc={activeBgSrc}
             footerText={footerText}
+            footerColor={footerColor}
             translationId={selectedTranslation}
             cols={layoutCols}
             placedStickers={placedStickers}
@@ -593,8 +701,13 @@ export default function CustomizeWindowComponent() {
         <div className="cw-right">
           <FiltersComponent
             selectedFilter={selectedFilter}
-            onFilterSelect={setSelectedFilter}
+            onFilterSelect={handleFilterSelect}
             previewPhoto={previewPhoto}
+            adjustments={filterAdjustments}
+            showAdjustments={showAdjustments}
+            onToggleAdjustments={() => setShowAdjustments((v) => !v)}
+            onAdjustmentChange={handleAdjustmentChange}
+            onResetAdjustments={handleResetAdjustments}
           />
 
           <FrameBackground
@@ -616,6 +729,8 @@ export default function CustomizeWindowComponent() {
           <TranslationComponent
             selectedTranslation={selectedTranslation}
             onTranslationSelect={setSelectedTranslation}
+            footerColor={footerColor}
+            onFooterColorSelect={setFooterColor}
           />
         </div>
       </div>

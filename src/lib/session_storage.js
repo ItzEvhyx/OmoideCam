@@ -256,11 +256,13 @@ export async function saveStripPhotos(photos, layout) {
     layout: layout ?? null,
     customize: {
       selectedFilter: "none",
+      filterAdjustments: null,
       selectedBg: null,
       customBg: null,
       selectedSticker: null,
       placedStickers: [],
       selectedTranslation: "en",
+      footerColor: "#8198ed",
     },
   });
 }
@@ -274,11 +276,13 @@ export async function loadStripSession() {
       layout: null,
       customize: {
         selectedFilter: "none",
+        filterAdjustments: null,
         selectedBg: null,
         customBg: null,
         selectedSticker: null,
         placedStickers: [],
         selectedTranslation: "en",
+        footerColor: "#8198ed",
       },
     };
   }
@@ -290,6 +294,7 @@ export async function loadStripSession() {
     layout: rec.layout ?? null,
     customize: {
       selectedFilter: rec.customize?.selectedFilter ?? "none",
+      filterAdjustments: rec.customize?.filterAdjustments ?? null,
       selectedBg: rec.customize?.selectedBg ?? null,
       customBg: rec.customize?.customBg ?? null,
       selectedSticker: rec.customize?.selectedSticker ?? null,
@@ -297,6 +302,7 @@ export async function loadStripSession() {
         ? rec.customize.placedStickers
         : [],
       selectedTranslation: rec.customize?.selectedTranslation ?? "en",
+      footerColor: rec.customize?.footerColor ?? "#8198ed",
     },
   };
 }
@@ -315,11 +321,13 @@ export async function clearCurrentStripSession() {
     uploadDraft: null,
     customize: {
       selectedFilter: "none",
+      filterAdjustments: null,
       selectedBg: null,
       customBg: null,
       selectedSticker: null,
       placedStickers: [],
       selectedTranslation: "en",
+      footerColor: "#8198ed",
     },
   });
 }

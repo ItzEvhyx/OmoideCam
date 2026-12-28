@@ -2,6 +2,11 @@
 
 import { useRef } from "react";
 import { FILTERS, FILTER_ORDER } from "@/lib/filters";
+import {
+  ADJUSTMENT_CONTROLS,
+  DEFAULT_ADJUSTMENTS,
+  hasActiveAdjustments,
+} from "@/lib/photo_adjustments";
 
 const FALLBACK_PREVIEW = "/assets/images/placeholder_image.png";
 
@@ -9,9 +14,16 @@ export default function FiltersComponent({
   selectedFilter,
   onFilterSelect,
   previewPhoto,
+  adjustments = DEFAULT_ADJUSTMENTS,
+  showAdjustments = false,
+  onToggleAdjustments,
+  onAdjustmentChange,
+  onResetAdjustments,
 }) {
   const scrollRef = useRef(null);
   const thumbSrc = previewPhoto || FALLBACK_PREVIEW;
+  const anyModified = hasActiveAdjustments(adjustments);
+  const activeFilterLabel = FILTERS[selectedFilter]?.label ?? "Original";
 
   function scrollByDir(dir) {
     const el = scrollRef.current;
@@ -22,7 +34,6 @@ export default function FiltersComponent({
   function handleWheel(e) {
     const el = scrollRef.current;
     if (!el || el.scrollWidth <= el.clientWidth) return;
-    // Allow horizontal mouse-wheel scrolling when user scrolls vertically over the strip on desktop
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
       const atStart = el.scrollLeft <= 0 && e.deltaY < 0;
       const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
@@ -31,6 +42,11 @@ export default function FiltersComponent({
         el.scrollLeft += e.deltaY;
       }
     }
+  }
+
+  function formatVal(v) {
+    if (v > 0) return `+${v}`;
+    return String(v);
   }
 
   return (
@@ -51,6 +67,13 @@ export default function FiltersComponent({
           margin: 0 0 14px 0;
         }
 
+        .fc-header-left {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
         .fc-title {
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(1rem, 2.2vw, 1.5rem);
@@ -58,6 +81,33 @@ export default function FiltersComponent({
           margin: 0;
           letter-spacing: 1px;
           text-shadow: 0 3px 0px #c4d0f8;
+        }
+
+        .fc-tune-pill {
+          background: #ffffff;
+          border: 2px solid #9db0f2;
+          border-radius: 999px;
+          padding: 5px 12px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.82rem;
+          font-weight: 700;
+          color: #4660b8;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: background 0.12s, border-color 0.12s, color 0.12s;
+        }
+
+        .fc-tune-pill:hover {
+          background: #e4ecff;
+          border-color: #6c84e8;
+        }
+
+        .fc-tune-pill--open {
+          background: #5c76e0;
+          border-color: #465fc7;
+          color: #ffffff;
         }
 
         .fc-nav {
@@ -206,6 +256,149 @@ export default function FiltersComponent({
           color: #2f48a8;
         }
 
+        /* ════════════════════════════════════════════════════
+           ADJUSTABLE FILTER SLIDERS PANEL (appears below filters)
+        ════════════════════════════════════════════════════ */
+        .fc-adj-panel {
+          margin-top: 14px;
+          background: #ffffff;
+          border: 2.5px solid #a8b8f5;
+          border-radius: 14px;
+          padding: clamp(14px, 2vw, 20px);
+          box-shadow: 0 6px 18px rgba(100, 120, 190, 0.14);
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          animation: fcAdjReveal 0.24s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+        }
+
+        @keyframes fcAdjReveal {
+          0%   { opacity: 0; transform: translateY(-6px); }
+          100% { opacity: 1; transform: translateY(0); }
+        }
+
+        .fc-adj-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .fc-adj-title {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.98rem;
+          font-weight: 800;
+          color: #364b94;
+          margin: 0;
+        }
+
+        .fc-adj-subtitle {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.8rem;
+          font-weight: 600;
+          color: #5c6ea3;
+          margin: 2px 0 0 0;
+        }
+
+        .fc-adj-head-btns {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        .fc-adj-reset {
+          background: #eef2ff;
+          border: 2px solid #b3c1ff;
+          border-radius: 8px;
+          padding: 5px 12px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.82rem;
+          font-weight: 700;
+          color: #4660b8;
+          cursor: pointer;
+          transition: background 0.12s, border-color 0.12s;
+        }
+
+        .fc-adj-reset:hover:not(:disabled) {
+          background: #fce8e8;
+          border-color: #e07272;
+          color: #c93b3b;
+        }
+
+        .fc-adj-reset:disabled {
+          opacity: 0.45;
+          cursor: default;
+        }
+
+        .fc-adj-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px 22px;
+        }
+
+        @media (max-width: 600px) {
+          .fc-adj-grid {
+            grid-template-columns: 1fr;
+            gap: 12px;
+          }
+        }
+
+        .fc-slider-row {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+
+        .fc-slider-meta {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+
+        .fc-slider-label {
+          background: none;
+          border: none;
+          padding: 0;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.88rem;
+          font-weight: 700;
+          color: #3c4f8a;
+          cursor: pointer;
+          text-align: left;
+        }
+
+        .fc-slider-label:hover {
+          color: #5b75e0;
+          text-decoration: underline;
+        }
+
+        .fc-slider-val {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.8rem;
+          font-weight: 800;
+          color: #5e6fa3;
+          background: #f0f3ff;
+          border-radius: 6px;
+          padding: 1px 8px;
+          min-width: 38px;
+          text-align: center;
+        }
+
+        .fc-slider-val--active {
+          background: #5c76e0;
+          color: #ffffff;
+        }
+
+        .fc-slider-input {
+          width: 100%;
+          accent-color: #5c76e0;
+          height: 6px;
+          cursor: pointer;
+          margin: 0;
+        }
+
         @media (max-width: 768px) {
           .fc-nav { display: none; }
         }
@@ -213,7 +406,17 @@ export default function FiltersComponent({
 
       <div className="fc-root">
         <div className="fc-header">
-          <h2 className="fc-title">Filters</h2>
+          <div className="fc-header-left">
+            <h2 className="fc-title">Filters</h2>
+            <button
+              type="button"
+              className={`fc-tune-pill${showAdjustments ? " fc-tune-pill--open" : ""}`}
+              onClick={() => onToggleAdjustments?.()}
+              aria-expanded={showAdjustments}
+            >
+              <span>Adjust{anyModified ? " •" : ""}</span>
+            </button>
+          </div>
           <div className="fc-nav">
             <button
               type="button"
@@ -276,6 +479,72 @@ export default function FiltersComponent({
             })}
           </div>
         </div>
+
+        {/* Adjustable Filter Controls — revealed below after selecting a filter */}
+        {showAdjustments && (
+          <div className="fc-adj-panel">
+            <div className="fc-adj-head">
+              <div>
+                <p className="fc-adj-title">Fine-Tune ({activeFilterLabel})</p>
+                <p className="fc-adj-subtitle">Click any label to reset that slider to 0</p>
+              </div>
+              <div className="fc-adj-head-btns">
+                <button
+                  type="button"
+                  className="fc-adj-reset"
+                  disabled={!anyModified}
+                  onClick={() => onResetAdjustments?.()}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  className="fc-adj-reset"
+                  onClick={() => onToggleAdjustments?.()}
+                >
+                  Hide
+                </button>
+              </div>
+            </div>
+
+            <div className="fc-adj-grid">
+              {ADJUSTMENT_CONTROLS.map((ctrl) => {
+                const val = adjustments?.[ctrl.key] ?? 0;
+                return (
+                  <div key={ctrl.key} className="fc-slider-row">
+                    <div className="fc-slider-meta">
+                      <button
+                        type="button"
+                        className="fc-slider-label"
+                        onClick={() => onAdjustmentChange?.(ctrl.key, 0)}
+                        title={`Reset ${ctrl.label} to 0`}
+                      >
+                        {ctrl.label}
+                      </button>
+                      <span
+                        className={`fc-slider-val${val !== 0 ? " fc-slider-val--active" : ""}`}
+                      >
+                        {formatVal(val)}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={ctrl.min}
+                      max={ctrl.max}
+                      step="1"
+                      value={val}
+                      aria-label={ctrl.label}
+                      className="fc-slider-input"
+                      onChange={(e) =>
+                        onAdjustmentChange?.(ctrl.key, parseInt(e.target.value, 10))
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

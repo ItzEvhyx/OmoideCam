@@ -4,6 +4,7 @@
 
 import { getFilterCss, getFilterOps } from "@/lib/filters";
 import { getStickerSrc } from "@/lib/stickers_catalog";
+import { applyPhotoAdjustmentsToCtx, hasActiveAdjustments } from "@/lib/photo_adjustments";
 
 const COPIES = 4;
 
@@ -199,21 +200,25 @@ function drawCover(ctx, img, dx, dy, dw, dh) {
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
-function drawFilteredSlot(targetCtx, img, x, y, slotW, slotH, filterId) {
+export function drawFilteredSlot(targetCtx, img, x, y, slotW, slotH, filterId, adjustments = null) {
   const cssFilter = getFilterCss(filterId);
   const ops = getFilterOps(filterId);
+  const needsFilter = Boolean(filterId && filterId !== "none" && (cssFilter || Object.keys(ops).length > 0));
+  const needsAdj = hasActiveAdjustments(adjustments);
 
-  if (!filterId || filterId === "none" || (!cssFilter && Object.keys(ops).length === 0)) {
+  if (!needsFilter && !needsAdj) {
     drawCover(targetCtx, img, x, y, slotW, slotH);
     return;
   }
 
   const tmp = document.createElement("canvas");
-  tmp.width = Math.round(slotW);
-  tmp.height = Math.round(slotH);
+  tmp.width = Math.max(1, Math.round(slotW));
+  tmp.height = Math.max(1, Math.round(slotH));
   const tctx = tmp.getContext("2d");
 
-  if (ops.pixelate) {
+  if (!needsFilter) {
+    drawCover(tctx, img, 0, 0, tmp.width, tmp.height);
+  } else if (ops.pixelate) {
     // Crisp pixelation: downscale then upscale without smoothing
     const block = ops.pixelate;
     const smallW = Math.max(8, Math.round(tmp.width / block));
@@ -236,10 +241,10 @@ function drawFilteredSlot(targetCtx, img, x, y, slotW, slotH, filterId) {
   } else if (supportsCanvasFilter() && cssFilter) {
     tctx.filter = cssFilter;
     drawCover(tctx, img, 0, 0, tmp.width, tmp.height);
+    tctx.filter = "none";
   } else {
     drawCover(tctx, img, 0, 0, tmp.width, tmp.height);
     if (ops.blur) {
-      // Soft downscale/upscale blur fallback for browsers without ctx.filter
       const blurCanvas = document.createElement("canvas");
       blurCanvas.width = Math.max(16, Math.round(tmp.width / 6));
       blurCanvas.height = Math.max(16, Math.round(tmp.height / 6));
@@ -253,6 +258,10 @@ function drawFilteredSlot(targetCtx, img, x, y, slotW, slotH, filterId) {
     } else {
       applyPixelFilters(tctx, tmp.width, tmp.height, ops);
     }
+  }
+
+  if (needsAdj) {
+    applyPhotoAdjustmentsToCtx(tctx, tmp.width, tmp.height, adjustments);
   }
 
   targetCtx.drawImage(tmp, x, y, slotW, slotH);
@@ -350,8 +359,10 @@ export async function compositeStrip({
   cols = 1,
   bgSrc = null,
   footerText = "OmoideCam",
+  footerColor = "#8198ed",
   translationId = "en",
   filterId = "none",
+  filterAdjustments = null,
   selectedSticker = null,
   placedStickers = null,
 }) {
@@ -415,7 +426,7 @@ export async function compositeStrip({
 
     const img = await loadImage(src);
     if (img) {
-      drawFilteredSlot(ctx, img, x, y, slotW, slotH, filterId);
+      drawFilteredSlot(ctx, img, x, y, slotW, slotH, filterId, filterAdjustments);
       drawnCount++;
     }
   }
@@ -474,7 +485,7 @@ export async function compositeStrip({
 
   // 4. Footer text
   ctx.font = getFooterFont(translationId, SCALE);
-  ctx.fillStyle = "#8198ed";
+  ctx.fillStyle = footerColor || "#8198ed";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(footerText ?? "OmoideCam", canvasW / 2, canvasH - FOOTER_H);

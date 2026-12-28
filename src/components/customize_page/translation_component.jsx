@@ -8,7 +8,29 @@ const TRANSLATIONS = [
   { id: "bay", label: "ᜂᜋᜓᜁᜇᜒᜃ᜔ᜀᜋ᜔",   lang: "Baybayin" },
 ];
 
-export default function TranslationComponent({ selectedTranslation, onTranslationSelect }) {
+export const FOOTER_COLORS = [
+  { id: "periwinkle", label: "OmoideCam Blue", hex: "#8198ed" },
+  { id: "white",      label: "White",          hex: "#ffffff" },
+  { id: "charcoal",   label: "Black",          hex: "#1f2433" },
+  { id: "pink",       label: "Soft Pink",      hex: "#f48fb1" },
+  { id: "cherry",     label: "Cherry Red",     hex: "#e05263" },
+  { id: "gold",       label: "Warm Gold",      hex: "#e5a93c" },
+  { id: "mint",       label: "Mint Green",     hex: "#4aa87c" },
+  { id: "sky",        label: "Sky Blue",       hex: "#4b9be0" },
+  { id: "navy",       label: "Deep Indigo",    hex: "#364b94" },
+  { id: "cocoa",      label: "Cocoa Brown",    hex: "#7d5a4f" },
+];
+
+export default function TranslationComponent({
+  selectedTranslation,
+  onTranslationSelect,
+  footerColor = "#8198ed",
+  onFooterColorSelect,
+}) {
+  const isPresetColor = FOOTER_COLORS.some(
+    (c) => c.hex.toLowerCase() === (footerColor || "").toLowerCase()
+  );
+
   return (
     <>
       <style>{`
@@ -19,13 +41,14 @@ export default function TranslationComponent({ selectedTranslation, onTranslatio
           display: flex;
           flex-direction: column;
           width: 100%;
+          gap: 18px;
         }
 
         .tr-title {
           font-family: 'Press Start 2P', monospace;
           font-size: clamp(1rem, 2.2vw, 1.5rem);
           color: #5b7fcb;
-          margin: 0 0 14px 0;
+          margin: 0;
           letter-spacing: 1px;
           text-shadow: 0 3px 0px #c4d0f8;
         }
@@ -105,6 +128,94 @@ export default function TranslationComponent({ selectedTranslation, onTranslatio
           background: #4e69d9;
         }
 
+        /* ── Text Color Swatches ── */
+        .tr-color-section {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          width: 100%;
+          max-width: 720px;
+        }
+
+        .tr-color-label {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.95rem;
+          font-weight: 800;
+          color: #3f5394;
+          margin: 0;
+        }
+
+        .tr-color-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+        }
+
+        .tr-swatch {
+          width: 40px;
+          height: 40px;
+          border-radius: 50%;
+          border: 3px solid #c4d0f8;
+          cursor: pointer;
+          position: relative;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          transition: transform 0.14s cubic-bezier(0.34,1.56,0.64,1),
+                      border-color 0.14s, box-shadow 0.14s;
+          box-shadow: 0 2px 6px rgba(60, 80, 150, 0.18);
+        }
+
+        .tr-swatch:hover {
+          transform: scale(1.12);
+          border-color: #6c84e8;
+        }
+
+        .tr-swatch--active {
+          border-color: #465fc7;
+          box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #5c76e0;
+          transform: scale(1.1);
+        }
+
+        .tr-swatch-custom {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          background: #ffffff;
+          border: 2.5px solid #a8b8f5;
+          border-radius: 999px;
+          padding: 6px 12px 6px 8px;
+          cursor: pointer;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.86rem;
+          font-weight: 700;
+          color: #3c4f8a;
+          transition: border-color 0.14s, background 0.14s;
+        }
+
+        .tr-swatch-custom:hover {
+          background: #eef2ff;
+          border-color: #5c76e0;
+        }
+
+        .tr-swatch-custom--active {
+          border-color: #465fc7;
+          box-shadow: 0 0 0 3px rgba(92, 118, 224, 0.28);
+        }
+
+        .tr-color-input {
+          width: 24px;
+          height: 24px;
+          border: none;
+          background: none;
+          padding: 0;
+          cursor: pointer;
+          border-radius: 50%;
+          overflow: hidden;
+        }
+
         @media (max-width: 480px) {
           .tr-grid {
             gap: 8px;
@@ -121,6 +232,11 @@ export default function TranslationComponent({ selectedTranslation, onTranslatio
 
           .tr-pill--bay {
             font-size: 1.05rem;
+          }
+
+          .tr-swatch {
+            width: 36px;
+            height: 36px;
           }
         }
       `}</style>
@@ -144,6 +260,44 @@ export default function TranslationComponent({ selectedTranslation, onTranslatio
               </button>
             );
           })}
+        </div>
+
+        {/* OmoideCam Footer Text Color Picker */}
+        <div className="tr-color-section">
+          <p className="tr-color-label">Text Color</p>
+          <div className="tr-color-row" role="radiogroup" aria-label="Footer text color">
+            {FOOTER_COLORS.map((c) => {
+              const isActive =
+                (footerColor || "#8198ed").toLowerCase() === c.hex.toLowerCase();
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isActive}
+                  aria-label={c.label}
+                  title={c.label}
+                  className={`tr-swatch${isActive ? " tr-swatch--active" : ""}`}
+                  style={{ backgroundColor: c.hex }}
+                  onClick={() => onFooterColorSelect?.(c.hex)}
+                />
+              );
+            })}
+
+            <label
+              className={`tr-swatch-custom${!isPresetColor ? " tr-swatch-custom--active" : ""}`}
+              title="Pick any custom text color"
+            >
+              <input
+                type="color"
+                value={footerColor || "#8198ed"}
+                onChange={(e) => onFooterColorSelect?.(e.target.value)}
+                className="tr-color-input"
+                aria-label="Custom text color"
+              />
+              <span>Custom</span>
+            </label>
+          </div>
         </div>
       </div>
     </>
