@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { processImageFile } from "@/lib/image_utils";
+import ImageCropModal from "@/components/camera_page/image_crop_modal";
 
 const FRAME_BACKGROUNDS = [
   { id: "background1",  src: "/assets/frame_backgrounds/background1.png"  },
@@ -15,12 +17,29 @@ const FRAME_BACKGROUNDS = [
   { id: "background10", src: "/assets/frame_backgrounds/background10.png" },
 ];
 
-export function getBgSrc(id) {
+export function getBgSrc(id, customBg = null) {
+  if (id === "custom" && customBg?.croppedSrc) {
+    return customBg.croppedSrc;
+  }
   return FRAME_BACKGROUNDS.find((b) => b.id === id)?.src ?? null;
 }
 
-export default function FrameBackground({ selectedBg, onBgSelect }) {
+export default function FrameBackground({
+  selectedBg,
+  customBg = null,
+  stripAspectRatio = 0.35,
+  stripExportWidth = 740,
+  stripExportHeight = 2136,
+  onBgSelect,
+  onCustomBgChange,
+}) {
   const scrollRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
+  // Pending crop state: { rawSrc, initialCrop }
+  const [cropDraft, setCropDraft] = useState(null);
 
   function scrollByDir(dir) {
     const el = scrollRef.current;
@@ -41,6 +60,57 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
     }
   }
 
+  async function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const rawSrc = await processImageFile(file, { maxDim: 1600, quality: 0.9 });
+      setCropDraft({
+        rawSrc,
+        initialCrop: { zoom: 1, x: 0, y: 0 },
+      });
+    } catch {
+      setUploadError("Could not read that image. Try a JPG or PNG file.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function handleCropConfirm({ croppedSrc, crop }) {
+    if (!cropDraft) return;
+    const nextCustom = {
+      rawSrc: cropDraft.rawSrc,
+      croppedSrc,
+      crop,
+    };
+    onCustomBgChange?.(nextCustom);
+    onBgSelect?.("custom");
+    setCropDraft(null);
+  }
+
+  function handleAdjustCustom(e) {
+    e.stopPropagation();
+    if (!customBg?.rawSrc) return;
+    setCropDraft({
+      rawSrc: customBg.rawSrc,
+      initialCrop: customBg.crop ?? { zoom: 1, x: 0, y: 0 },
+    });
+  }
+
+  function handleRemoveCustom(e) {
+    e.stopPropagation();
+    onCustomBgChange?.(null);
+    if (selectedBg === "custom") {
+      onBgSelect?.(null);
+    }
+  }
+
+  const isCustomActive = selectedBg === "custom" && Boolean(customBg?.croppedSrc);
+
   return (
     <>
       <style>{`
@@ -55,7 +125,7 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          margin: 0 0 14px 0;
+          margin: 0 0 12px 0;
         }
 
         .fb-title {
@@ -95,6 +165,14 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
         .fb-nav-btn:hover {
           background: #e3eaff;
           transform: translateY(-1px);
+        }
+
+        .fb-error {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.86rem;
+          font-weight: 700;
+          color: #d64545;
+          margin: 0 0 8px 0;
         }
 
         /* 2x scaled horizontal scroll row */
@@ -140,6 +218,86 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           box-shadow: 0 0 0 3px rgba(108, 132, 232, 0.32),
                       0 5px 16px rgba(108, 132, 232, 0.4);
           transform: scale(1.03);
+        }
+
+        /* ── Upload custom background tile ── */
+        .fb-item--upload {
+          background: #e6ecff;
+          border: 3px dashed #7c93e8;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 10px;
+          box-sizing: border-box;
+        }
+
+        .fb-item--upload:hover {
+          background: #d7e2ff;
+          border-color: #4f68cf;
+        }
+
+        .fb-upload-icon {
+          width: 40px;
+          height: 40px;
+          object-fit: contain;
+          image-rendering: pixelated;
+        }
+
+        .fb-upload-label {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.88rem;
+          font-weight: 800;
+          color: #3c54b0;
+          text-align: center;
+          line-height: 1.25;
+        }
+
+        /* ── Custom background adjust / remove controls ── */
+        .fb-adjust-btn {
+          position: absolute;
+          bottom: 7px;
+          left: 7px;
+          background: rgba(45, 62, 130, 0.9);
+          color: #ffffff;
+          border: 1.5px solid rgba(255, 255, 255, 0.85);
+          border-radius: 6px;
+          padding: 4px 9px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.78rem;
+          font-weight: 700;
+          cursor: pointer;
+          z-index: 6;
+        }
+
+        .fb-adjust-btn:hover {
+          background: #364da8;
+        }
+
+        .fb-remove-custom {
+          position: absolute;
+          top: 7px;
+          left: 7px;
+          width: 24px;
+          height: 24px;
+          border-radius: 50%;
+          border: 2px solid #ffffff;
+          background: #e64c4c;
+          color: #ffffff;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.75rem;
+          font-weight: 800;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          padding: 0;
+          z-index: 6;
+        }
+
+        .fb-remove-custom:hover {
+          background: #c93333;
         }
 
         /* ── None / clear option ── */
@@ -232,6 +390,14 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
         }
       `}</style>
 
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={handleFileChange}
+      />
+
       <div className="fb-root">
         <div className="fb-header">
           <h2 className="fb-title">Background</h2>
@@ -255,17 +421,84 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           </div>
         </div>
 
+        {uploadError && <p className="fb-error">{uploadError}</p>}
+
         <div ref={scrollRef} className="fb-grid" onWheel={handleWheel}>
-          {/* None / clear option — always first */}
+          {/* White / None option */}
           <div
             className={`fb-item fb-item--none${!selectedBg ? " fb-item--active" : ""}`}
             onClick={() => onBgSelect(null)}
-            title="No background"
+            title="Plain white background"
           >
             <span className="fb-none-label">✕</span>
             <span className="fb-none-sub">White</span>
           </div>
 
+          {/* Upload custom background card */}
+          <div
+            className="fb-item fb-item--upload"
+            onClick={() => !uploading && fileInputRef.current?.click()}
+            title="Upload your own background image"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/icons/upload_icon.png"
+              alt="Upload background"
+              className="fb-upload-icon"
+            />
+            <span className="fb-upload-label">
+              {uploading ? "Loading..." : customBg ? "Replace BG" : "Upload BG"}
+            </span>
+          </div>
+
+          {/* Uploaded custom background thumbnail (with Adjust + Remove) */}
+          {customBg?.croppedSrc && (
+            <div
+              className={`fb-item${isCustomActive ? " fb-item--active" : ""}`}
+              onClick={() => onBgSelect(isCustomActive ? null : "custom")}
+              title="Your custom background"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={customBg.croppedSrc}
+                alt="Custom background"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                  zIndex: 1,
+                }}
+              />
+              <button
+                type="button"
+                className="fb-remove-custom"
+                onClick={handleRemoveCustom}
+                title="Remove custom background"
+                aria-label="Remove custom background"
+              >
+                ✕
+              </button>
+              <button
+                type="button"
+                className="fb-adjust-btn"
+                onClick={handleAdjustCustom}
+                title="Zoom & drag to adjust background"
+              >
+                Adjust
+              </button>
+              {isCustomActive && (
+                <div className="fb-check">
+                  <svg viewBox="0 0 12 12">
+                    <polyline points="2,6 5,9 10,3" />
+                  </svg>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Built-in frame backgrounds */}
           {FRAME_BACKGROUNDS.map((bg) => {
             const isActive = selectedBg === bg.id;
             return (
@@ -300,6 +533,23 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           })}
         </div>
       </div>
+
+      {/* Zoom & Drag Custom Background Adjuster Modal */}
+      {cropDraft && (
+        <ImageCropModal
+          key={cropDraft.rawSrc.slice(-16)}
+          src={cropDraft.rawSrc}
+          initialCrop={cropDraft.initialCrop}
+          aspectRatio={stripAspectRatio}
+          exportWidth={stripExportWidth}
+          exportHeight={stripExportHeight}
+          title="Adjust Background"
+          subtitle="Zoom and drag to position your custom strip background"
+          confirmLabel="Apply Background"
+          onConfirm={handleCropConfirm}
+          onCancel={() => setCropDraft(null)}
+        />
+      )}
     </>
   );
 }

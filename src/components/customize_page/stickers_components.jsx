@@ -1,23 +1,10 @@
 "use client";
 
-import { useRef } from "react";
-
-export const STICKERS = [
-  { id: "sticker1", src: "/assets/stickers/sticker1.png" },
-  { id: "sticker2", src: "/assets/stickers/sticker2.png" },
-  { id: "sticker3", src: "/assets/stickers/sticker3.png" },
-  { id: "sticker4", src: "/assets/stickers/sticker4.png" },
-  { id: "sticker5", src: "/assets/stickers/sticker5.png" },
-  { id: "sticker6", src: "/assets/stickers/sticker6.png" },
-  { id: "sticker7", src: "/assets/stickers/sticker7.png" },
-  { id: "sticker8", src: "/assets/stickers/sticker8.png" },
-  { id: "sticker9", src: "/assets/stickers/sticker9.png" },
-];
-
-const STICKER_SRC_MAP = Object.fromEntries(STICKERS.map((s) => [s.id, s.src]));
+import { useRef, useState } from "react";
+import { STICKER_CATEGORIES, getStickerSrc } from "@/lib/stickers_catalog";
 
 // ── StickersOverlay ──────────────────────────────────────────────────────────
-// Interactive draggable stickers rendered directly inside the strip container.
+// Interactive draggable SVG stickers rendered directly inside the strip container.
 // Supports mouse dragging on desktop and touch dragging on mobile via Pointer Events.
 export function StickersOverlay({
   placedStickers = [],
@@ -33,7 +20,6 @@ export function StickersOverlay({
   if (!placedStickers.length) return null;
 
   function handlePointerDown(e, sticker) {
-    // Ignore pointer down on action buttons (delete / resize)
     if (e.target.closest("[data-sticker-control]")) return;
 
     e.stopPropagation();
@@ -178,7 +164,7 @@ export function StickersOverlay({
       `}</style>
 
       {placedStickers.map((sticker) => {
-        const src = STICKER_SRC_MAP[sticker.stickerId];
+        const src = getStickerSrc(sticker.stickerId);
         if (!src) return null;
         const isActive = sticker.uid === activeStickerUid;
 
@@ -261,18 +247,36 @@ export function StickersOverlay({
 }
 
 // ── StickerComponents ────────────────────────────────────────────────────────
-// 2x scaled horizontal-scroll sticker picker: click any sticker to add it onto the strip.
+// Categorized 2x-scaled horizontal-scroll SVG sticker picker.
 export default function StickerComponents({
   placedStickers = [],
   onAddSticker,
   onClearStickers,
 }) {
+  const [activeCategoryId, setActiveCategoryId] = useState(
+    STICKER_CATEGORIES[0]?.id ?? "cute"
+  );
   const scrollRef = useRef(null);
+
+  const activeCategory =
+    STICKER_CATEGORIES.find((c) => c.id === activeCategoryId) ?? STICKER_CATEGORIES[0];
 
   const countBySticker = placedStickers.reduce((acc, item) => {
     acc[item.stickerId] = (acc[item.stickerId] || 0) + 1;
     return acc;
   }, {});
+
+  const countByCategory = STICKER_CATEGORIES.reduce((acc, cat) => {
+    acc[cat.id] = cat.stickers.reduce((sum, s) => sum + (countBySticker[s.id] || 0), 0);
+    return acc;
+  }, {});
+
+  function handleSelectCategory(catId) {
+    setActiveCategoryId(catId);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({ left: 0, behavior: "smooth" });
+    }
+  }
 
   function scrollByDir(dir) {
     const el = scrollRef.current;
@@ -324,7 +328,7 @@ export default function StickerComponents({
           font-size: clamp(0.84rem, 1.1vw, 0.95rem);
           font-weight: 600;
           color: #4d5e94;
-          margin: 0 0 12px 0;
+          margin: 0 0 10px 0;
         }
 
         .sc-nav {
@@ -355,6 +359,82 @@ export default function StickerComponents({
         .sc-nav-btn:hover {
           background: #e3eaff;
           transform: translateY(-1px);
+        }
+
+        /* ── Category pill tabs ── */
+        .sc-tabs {
+          display: flex;
+          flex-direction: row;
+          align-items: center;
+          gap: 8px;
+          overflow-x: auto;
+          overflow-y: hidden;
+          padding: 2px 2px 10px 2px;
+          margin-bottom: 4px;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+        }
+
+        .sc-tabs::-webkit-scrollbar { display: none; }
+
+        .sc-tab {
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background: #ffffff;
+          border: 2px solid #b3c1ff;
+          border-radius: 999px;
+          padding: 7px 14px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.88rem;
+          font-weight: 700;
+          color: #465a99;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.1s;
+        }
+
+        .sc-tab:hover {
+          background: #e4ecff;
+          border-color: #7c93e8;
+        }
+
+        .sc-tab--active {
+          background: #5c76e0;
+          border-color: #465fc7;
+          color: #ffffff;
+          box-shadow: 0 3px 0 #4159bd;
+        }
+
+        .sc-tab--active:hover {
+          background: #4f69d6;
+        }
+
+        .sc-tab-count {
+          font-size: 0.76rem;
+          font-weight: 800;
+          padding: 1px 7px;
+          border-radius: 999px;
+          background: rgba(92, 118, 224, 0.14);
+          color: #4660b8;
+        }
+
+        .sc-tab--active .sc-tab-count {
+          background: rgba(255, 255, 255, 0.25);
+          color: #ffffff;
+        }
+
+        .sc-tab-used {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #38b2ac;
+          flex-shrink: 0;
+        }
+
+        .sc-tab--active .sc-tab-used {
+          background: #a7f3d0;
         }
 
         /* 2x scaled horizontal scroll row */
@@ -407,8 +487,8 @@ export default function StickerComponents({
         }
 
         .sc-item img {
-          width: 76%;
-          height: 76%;
+          width: 80%;
+          height: 80%;
           object-fit: contain;
           pointer-events: none;
           user-select: none;
@@ -447,7 +527,7 @@ export default function StickerComponents({
           font-size: 0.76rem;
           font-weight: 700;
           color: #4660b8;
-          background: rgba(255,255,255,0.88);
+          background: rgba(255,255,255,0.92);
           padding: 2px 8px;
           border-radius: 999px;
           opacity: 0;
@@ -530,8 +610,30 @@ export default function StickerComponents({
         </div>
 
         <p className="sc-hint">
-          Click any sticker to place it on your strip, then drag it anywhere you like!
+          Browse categories, click any sticker to place it on your strip, then drag to move or tap to resize!
         </p>
+
+        {/* Category navigation tabs */}
+        <div className="sc-tabs" role="tablist" aria-label="Sticker categories">
+          {STICKER_CATEGORIES.map((cat) => {
+            const isActive = cat.id === activeCategory?.id;
+            const placedInCat = countByCategory[cat.id] || 0;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`sc-tab${isActive ? " sc-tab--active" : ""}`}
+                onClick={() => handleSelectCategory(cat.id)}
+              >
+                <span>{cat.label}</span>
+                <span className="sc-tab-count">{cat.stickers.length}</span>
+                {placedInCat > 0 && <span className="sc-tab-used" title={`${placedInCat} placed`} />}
+              </button>
+            );
+          })}
+        </div>
 
         <div ref={scrollRef} className="sc-grid" onWheel={handleWheel}>
           {/* Clear all stickers option */}
@@ -546,17 +648,17 @@ export default function StickerComponents({
             </span>
           </div>
 
-          {STICKERS.map((sticker) => {
+          {(activeCategory?.stickers ?? []).map((sticker) => {
             const count = countBySticker[sticker.id] || 0;
             return (
               <div
                 key={sticker.id}
                 className={`sc-item${count > 0 ? " sc-item--active" : ""}`}
                 onClick={() => onAddSticker?.(sticker.id)}
-                title={`Add ${sticker.id}`}
+                title={`Add ${sticker.label}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={sticker.src} alt={sticker.id} />
+                <img src={sticker.src} alt={sticker.label} loading="lazy" decoding="async" />
                 {count > 0 && <span className="sc-count-badge">{count}</span>}
                 <span className="sc-add-tag">+ Add</span>
               </div>

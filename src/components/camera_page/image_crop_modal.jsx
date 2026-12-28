@@ -3,17 +3,21 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 
-const CROP_ASPECT = 3 / 2; // Exact photo strip slot aspect ratio
-const EXPORT_W = 1200;
-const EXPORT_H = 800;
+const DEFAULT_CROP_ASPECT = 3 / 2;
+const DEFAULT_EXPORT_W = 1200;
+const DEFAULT_EXPORT_H = 800;
 
 /**
- * Interactive Zoom & Drag 3:2 Image Cropper Modal.
- * Works seamlessly with mouse drag + wheel on desktop and 1-finger drag + 2-finger pinch + slider on mobile.
+ * Interactive Zoom & Drag Image Cropper Modal.
+ * Works for both 3:2 photo slots and custom strip background aspect ratios.
+ * Supports mouse drag + wheel on desktop and 1-finger drag + 2-finger pinch + slider on mobile.
  */
 export default function ImageCropModal({
   src,
   initialCrop = null,
+  aspectRatio = DEFAULT_CROP_ASPECT,
+  exportWidth = DEFAULT_EXPORT_W,
+  exportHeight = DEFAULT_EXPORT_H,
   title = "Crop Photo",
   subtitle = null,
   confirmLabel = "Apply Crop",
@@ -169,22 +173,24 @@ export default function ImageCropModal({
     setExporting(true);
 
     try {
+      const outW = Math.max(1, Math.round(exportWidth));
+      const outH = Math.max(1, Math.round(exportHeight));
       const canvas = document.createElement("canvas");
-      canvas.width = EXPORT_W;
-      canvas.height = EXPORT_H;
+      canvas.width = outW;
+      canvas.height = outH;
       const ctx = canvas.getContext("2d");
 
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, EXPORT_W, EXPORT_H);
+      ctx.fillRect(0, 0, outW, outH);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
 
       // Same cover + zoom + normalized offset math used in the live preview
-      const base = getBaseDisplaySize(imgSize.w, imgSize.h, EXPORT_W, EXPORT_H);
+      const base = getBaseDisplaySize(imgSize.w, imgSize.h, outW, outH);
       const drawW = base.w * zoom;
       const drawH = base.h * zoom;
-      const drawX = (EXPORT_W - drawW) / 2 + offset.x * EXPORT_W;
-      const drawY = (EXPORT_H - drawH) / 2 + offset.y * EXPORT_H;
+      const drawX = (outW - drawW) / 2 + offset.x * outW;
+      const drawY = (outH - drawH) / 2 + offset.y * outH;
 
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
@@ -210,6 +216,8 @@ export default function ImageCropModal({
   const dispH = base.h * zoom;
   const tx = offset.x * frameSize.w;
   const ty = offset.y * frameSize.h;
+
+  const isPortraitFrame = aspectRatio < 1;
 
   return createPortal(
     <>
@@ -303,9 +311,10 @@ export default function ImageCropModal({
 
         .icm-frame {
           position: relative;
-          width: 100%;
-          max-width: 460px;
-          aspect-ratio: ${CROP_ASPECT};
+          width: ${isPortraitFrame ? "auto" : "100%"};
+          height: ${isPortraitFrame ? "min(46dvh, 400px)" : "auto"};
+          max-width: min(86vw, 460px);
+          aspect-ratio: ${aspectRatio};
           background: #1a2140;
           border: 3px solid #5b7fcb;
           border-radius: 10px;

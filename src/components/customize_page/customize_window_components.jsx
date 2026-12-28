@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { getFilterCss } from "@/lib/filters";
+import { getStripDimensions } from "@/lib/strip_compositor";
 import { loadStripSession, saveCustomizeState } from "@/lib/session_storage";
 import FiltersComponent from "@/components/customize_page/filters_component";
 import FrameBackground, { getBgSrc } from "@/components/customize_page/frame_background";
@@ -44,6 +45,7 @@ export default function CustomizeWindowComponent() {
   const [layoutPhotos,        setLayoutPhotos]        = useState(paramPhotos || 4);
   const [selectedFilter,      setSelectedFilter]      = useState("none");
   const [selectedBg,          setSelectedBg]          = useState(null);
+  const [customBg,            setCustomBg]            = useState(null);
   const [placedStickers,      setPlacedStickers]      = useState([]);
   const [activeStickerUid,    setActiveStickerUid]    = useState(null);
   const [selectedTranslation, setSelectedTranslation] = useState("en");
@@ -72,6 +74,7 @@ export default function CustomizeWindowComponent() {
         if (customize) {
           setSelectedFilter(customize.selectedFilter ?? "none");
           setSelectedBg(customize.selectedBg ?? null);
+          setCustomBg(customize.customBg ?? null);
           setPlacedStickers(Array.isArray(customize.placedStickers) ? customize.placedStickers : []);
           setSelectedTranslation(customize.selectedTranslation ?? "en");
         }
@@ -96,10 +99,11 @@ export default function CustomizeWindowComponent() {
     saveCustomizeState({
       selectedFilter,
       selectedBg,
+      customBg,
       placedStickers,
       selectedTranslation,
     });
-  }, [selectedFilter, selectedBg, placedStickers, selectedTranslation]);
+  }, [selectedFilter, selectedBg, customBg, placedStickers, selectedTranslation]);
 
   const isWideStrip = layoutCols >= 2;
 
@@ -152,7 +156,8 @@ export default function CustomizeWindowComponent() {
   const slotCount    = Math.max(layoutPhotos, rawPhotos.length);
   const slots        = Array.from({ length: slotCount }, (_, i) => rawPhotos[i] ?? null);
   const previewPhoto = rawPhotos[0] ?? null;
-  const activeBgSrc  = selectedBg ? getBgSrc(selectedBg) : null;
+  const activeBgSrc  = selectedBg ? getBgSrc(selectedBg, customBg) : null;
+  const stripDims    = getStripDimensions(slotCount, layoutCols);
   const footerText   = FOOTER_LABELS[selectedTranslation] ?? "OmoideCam";
   const hasPhotos    = rawPhotos.length > 0;
 
@@ -594,7 +599,12 @@ export default function CustomizeWindowComponent() {
 
           <FrameBackground
             selectedBg={selectedBg}
+            customBg={customBg}
+            stripAspectRatio={stripDims.aspectRatio}
+            stripExportWidth={stripDims.canvasW}
+            stripExportHeight={stripDims.canvasH}
             onBgSelect={setSelectedBg}
+            onCustomBgChange={setCustomBg}
           />
 
           <StickerComponents

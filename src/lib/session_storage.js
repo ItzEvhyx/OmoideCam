@@ -257,6 +257,7 @@ export async function saveStripPhotos(photos, layout) {
     customize: {
       selectedFilter: "none",
       selectedBg: null,
+      customBg: null,
       selectedSticker: null,
       placedStickers: [],
       selectedTranslation: "en",
@@ -274,6 +275,7 @@ export async function loadStripSession() {
       customize: {
         selectedFilter: "none",
         selectedBg: null,
+        customBg: null,
         selectedSticker: null,
         placedStickers: [],
         selectedTranslation: "en",
@@ -289,6 +291,7 @@ export async function loadStripSession() {
     customize: {
       selectedFilter: rec.customize?.selectedFilter ?? "none",
       selectedBg: rec.customize?.selectedBg ?? null,
+      customBg: rec.customize?.customBg ?? null,
       selectedSticker: rec.customize?.selectedSticker ?? null,
       placedStickers: Array.isArray(rec.customize?.placedStickers)
         ? rec.customize.placedStickers

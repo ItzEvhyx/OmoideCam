@@ -3,18 +3,7 @@
 // webfont timing, 2-column strip proportions, and synchronous blob URL revocation bugs.
 
 import { getFilterCss, getFilterOps } from "@/lib/filters";
-
-const STICKER_SRCS = {
-  sticker1: "/assets/stickers/sticker1.png",
-  sticker2: "/assets/stickers/sticker2.png",
-  sticker3: "/assets/stickers/sticker3.png",
-  sticker4: "/assets/stickers/sticker4.png",
-  sticker5: "/assets/stickers/sticker5.png",
-  sticker6: "/assets/stickers/sticker6.png",
-  sticker7: "/assets/stickers/sticker7.png",
-  sticker8: "/assets/stickers/sticker8.png",
-  sticker9: "/assets/stickers/sticker9.png",
-};
+import { getStickerSrc } from "@/lib/stickers_catalog";
 
 const COPIES = 4;
 
@@ -318,6 +307,42 @@ function canvasToPngBlob(canvas) {
 }
 
 /**
+ * Computes exact pixel dimensions and aspect ratio for a strip layout.
+ */
+export function getStripDimensions(photoCount, cols = 1) {
+  const safeCount = Math.max(1, photoCount || 4);
+  const safeCols = Math.max(1, cols || 1);
+  const isWide = safeCols >= 2;
+  const SCALE = isWide ? 3 : 4;
+  const BASE_W = isWide ? 320 : 185;
+  const STRIP_PX = BASE_W * SCALE;
+  const PAD = 7 * SCALE;
+  const GAP = 4 * SCALE;
+  const FOOTER_H = 26 * SCALE;
+
+  const rows = Math.ceil(safeCount / safeCols);
+  const slotW = (STRIP_PX - PAD * 2 - GAP * (safeCols - 1)) / safeCols;
+  const slotH = slotW * (2 / 3);
+
+  const canvasW = Math.round(STRIP_PX);
+  const canvasH = Math.round(PAD + rows * slotH + (rows - 1) * GAP + FOOTER_H * 2 + PAD);
+
+  return {
+    isWide,
+    SCALE,
+    PAD,
+    GAP,
+    FOOTER_H,
+    rows,
+    slotW,
+    slotH,
+    canvasW,
+    canvasH,
+    aspectRatio: canvasW / canvasH,
+  };
+}
+
+/**
  * Composites photos, background, filter, stickers, and translated footer into a PNG Blob.
  */
 export async function compositeStrip({
@@ -346,20 +371,17 @@ export async function compositeStrip({
     }
   }
 
-  const isWide = cols >= 2;
-  const SCALE = isWide ? 3 : 4;
-  const BASE_W = isWide ? 320 : 185;
-  const STRIP_PX = BASE_W * SCALE;
-  const PAD = 7 * SCALE;
-  const GAP = 4 * SCALE;
-  const FOOTER_H = 26 * SCALE;
-
-  const rows = Math.ceil(photos.length / cols);
-  const slotW = (STRIP_PX - PAD * 2 - GAP * (cols - 1)) / cols;
-  const slotH = slotW * (2 / 3);
-
-  const canvasW = Math.round(STRIP_PX);
-  const canvasH = Math.round(PAD + rows * slotH + (rows - 1) * GAP + FOOTER_H * 2 + PAD);
+  const {
+    isWide,
+    SCALE,
+    PAD,
+    GAP,
+    FOOTER_H,
+    slotW,
+    slotH,
+    canvasW,
+    canvasH,
+  } = getStripDimensions(photos.length, cols);
 
   const canvas = document.createElement("canvas");
   canvas.width = canvasW;
@@ -408,7 +430,7 @@ export async function compositeStrip({
   if (Array.isArray(placedStickers) && placedStickers.length > 0) {
     const imgCache = new Map();
     for (const s of placedStickers) {
-      const src = STICKER_SRCS[s.stickerId];
+      const src = getStickerSrc(s.stickerId);
       if (!src) continue;
       let stickerImg = imgCache.get(s.stickerId);
       if (stickerImg === undefined) {
@@ -430,8 +452,8 @@ export async function compositeStrip({
       ctx.drawImage(stickerImg, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     }
-  } else if (selectedSticker && STICKER_SRCS[selectedSticker]) {
-    const stickerImg = await loadImage(STICKER_SRCS[selectedSticker]);
+  } else if (selectedSticker && getStickerSrc(selectedSticker)) {
+    const stickerImg = await loadImage(getStickerSrc(selectedSticker));
     if (stickerImg) {
       const placements = getStickerPlacements(selectedSticker);
       const stickerSize = canvasW * (isWide ? 0.24 : 0.34);
