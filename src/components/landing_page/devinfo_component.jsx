@@ -56,36 +56,38 @@ export default function DevInfoComponent() {
 
         .devinfo-body {
           background: #EFEFFF;
-          padding: 16px 18px 20px 18px;
+          padding: 20px 22px 24px 22px;
           display: flex;
           flex-direction: column;
           gap: 12px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
         }
 
         .devinfo-text {
-          font-size: clamp(0.35rem, 0.9vw, 0.55rem);
-          color: #8792C4;
-          letter-spacing: 0.5px;
-          line-height: 2;
+          font-size: clamp(0.92rem, 1.2vw, 1.02rem);
+          font-weight: 500;
+          color: #415287;
+          line-height: 1.6;
           margin: 0;
         }
 
         .devinfo-label {
-          font-size: clamp(0.35rem, 0.9vw, 0.55rem);
-          color: #8792C4;
-          letter-spacing: 0.5px;
-          line-height: 1.8;
+          font-size: clamp(0.88rem, 1.1vw, 0.98rem);
+          font-weight: 700;
+          color: #364b94;
+          line-height: 1.5;
           margin: 0;
         }
 
         .devinfo-link {
-          color: #8792C4;
-          text-decoration: none;
+          color: #4b67c7;
+          font-weight: 600;
+          text-decoration: underline;
           word-break: break-all;
         }
 
         .devinfo-link:hover {
-          text-decoration: underline;
+          color: #2f48a8;
         }
       `}</style>
 

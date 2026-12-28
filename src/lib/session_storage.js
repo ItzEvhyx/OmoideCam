@@ -258,6 +258,7 @@ export async function saveStripPhotos(photos, layout) {
       selectedFilter: "none",
       selectedBg: null,
       selectedSticker: null,
+      placedStickers: [],
       selectedTranslation: "en",
     },
   });
@@ -274,6 +275,7 @@ export async function loadStripSession() {
         selectedFilter: "none",
         selectedBg: null,
         selectedSticker: null,
+        placedStickers: [],
         selectedTranslation: "en",
       },
     };
@@ -288,6 +290,9 @@ export async function loadStripSession() {
       selectedFilter: rec.customize?.selectedFilter ?? "none",
       selectedBg: rec.customize?.selectedBg ?? null,
       selectedSticker: rec.customize?.selectedSticker ?? null,
+      placedStickers: Array.isArray(rec.customize?.placedStickers)
+        ? rec.customize.placedStickers
+        : [],
       selectedTranslation: rec.customize?.selectedTranslation ?? "en",
     },
   };

@@ -526,15 +526,15 @@ export default function LivePhotoComponents({ layout, photos, onPhotoTaken, onRe
 
         .lp-controls { display: flex; flex-direction: row; align-items: center; gap: clamp(8px, 2vw, 16px); flex-wrap: wrap; }
         .lp-timer-wrapper { position: relative; }
-        .lp-timer-btn { font-family: 'Press Start 2P', monospace; font-size: clamp(0.42rem, 2vw, 0.55rem); color: #8198ed; background: #d4dcf7; border: 2px solid #8198ed; border-radius: 5px; padding: clamp(5px, 1.2vw, 8px) clamp(8px, 2vw, 14px); cursor: pointer; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+        .lp-timer-btn { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 800; font-size: clamp(0.85rem, 1.5vw, 0.98rem); color: #3c54b0; background: #d4dcf7; border: 2px solid #7c93e8; border-radius: 6px; padding: 6px 12px; cursor: pointer; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
         .lp-timer-btn:hover { background: #c4cef5; }
-        .lp-timer-dropdown { position: absolute; top: calc(100% + 4px); left: 0; background: #fff; border: 2px solid #8198ed; border-radius: 5px; overflow: hidden; z-index: 200; box-shadow: 3px 4px 0px rgba(100,120,190,0.2); }
-        .lp-timer-option { font-family: 'Press Start 2P', monospace; font-size: clamp(0.38rem, 1.8vw, 0.5rem); color: #8198ed; padding: clamp(7px, 1.5vw, 10px) clamp(10px, 2vw, 16px); cursor: pointer; white-space: nowrap; }
+        .lp-timer-dropdown { position: absolute; top: calc(100% + 4px); left: 0; background: #fff; border: 2px solid #7c93e8; border-radius: 6px; overflow: hidden; z-index: 200; box-shadow: 3px 4px 0px rgba(100,120,190,0.2); }
+        .lp-timer-option { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 700; font-size: 0.92rem; color: #3c54b0; padding: 8px 16px; cursor: pointer; white-space: nowrap; }
         .lp-timer-option:hover { background: #efefff; }
         .lp-timer-option--active { background: #d4dcf7; }
-        .lp-counter { font-size: clamp(0.38rem, 1.8vw, 0.5rem); color: #8792C4; letter-spacing: 1px; margin-left: auto; }
-        .lp-mp-loading { font-size: clamp(0.32rem, 1.5vw, 0.42rem); color: #a8b4e0; letter-spacing: 1px; padding: 3px 8px; border: 1.5px dashed #a8b4e0; border-radius: 4px; animation: lpBlink 1s ease-in-out infinite; }
-        .lp-mp-error { font-size: clamp(0.32rem, 1.5vw, 0.42rem); color: #ed8181; padding: 3px 8px; border: 1.5px dashed #ed8181; border-radius: 4px; }
+        .lp-counter { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 800; font-size: clamp(0.9rem, 1.5vw, 1.05rem); color: #435694; letter-spacing: 0.5px; margin-left: auto; }
+        .lp-mp-loading { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 700; font-size: 0.85rem; color: #5466a8; padding: 4px 10px; border: 1.5px dashed #8198ed; border-radius: 6px; animation: lpBlink 1s ease-in-out infinite; }
+        .lp-mp-error { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 700; font-size: 0.85rem; color: #d64545; padding: 4px 10px; border: 1.5px dashed #ed8181; border-radius: 6px; }
         @keyframes lpBlink { 0%,100%{opacity:1} 50%{opacity:0.35} }
 
         .lp-main { display: flex; flex-direction: row; gap: clamp(6px, 1.5vw, 14px); align-items: flex-start; }

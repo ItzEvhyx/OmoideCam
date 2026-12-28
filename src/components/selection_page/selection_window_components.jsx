@@ -265,24 +265,25 @@ export default function SelectionWindowComponents() {
         }
 
         .sel-heading {
-          font-size: clamp(1rem, 3.5vw, 2.2rem);
-          color: #5b7fcb;
+          font-size: clamp(1.1rem, 3.2vw, 2rem);
+          color: #4660b8;
           margin: 0;
           text-align: center;
           letter-spacing: 1px;
           line-height: 1.4;
-          text-shadow: 0 3px 0px #a8c4f0;
+          text-shadow: 0 3px 0px #b5caf2;
           white-space: pre-line;
         }
 
         .sel-description {
-          font-size: clamp(0.38rem, 1vw, 0.6rem);
-          color: #8792C4;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: clamp(0.92rem, 1.25vw, 1.04rem);
+          font-weight: 600;
+          color: #45568d;
           margin: 0;
           text-align: center;
-          line-height: 2;
-          letter-spacing: 0.5px;
-          white-space: pre-line;
+          line-height: 1.55;
+          max-width: 26ch;
         }
 
         .back-btn-portal {

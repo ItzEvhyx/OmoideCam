@@ -138,11 +138,12 @@ function DownloadPageInner() {
         }
 
         .dl-subtitle {
-          font-size: clamp(0.32rem, 2vw, 0.5rem);
-          color: #8792c4;
-          letter-spacing: 1px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: clamp(0.95rem, 2.4vw, 1.12rem);
+          font-weight: 600;
+          color: #41548f;
           text-align: center;
-          line-height: 2.2;
+          line-height: 1.55;
           margin: 0;
           white-space: pre-line;
         }
@@ -247,29 +248,33 @@ function DownloadPageInner() {
         }
 
         .dl-progress {
-          font-size: clamp(0.3rem, 1.9vw, 0.44rem);
-          color: #5b7fcb;
-          letter-spacing: 1px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.95rem;
+          font-weight: 700;
+          color: #3f58b5;
           text-align: center;
-          line-height: 2;
+          line-height: 1.5;
         }
 
         .dl-tip {
-          font-size: clamp(0.26rem, 1.7vw, 0.38rem);
-          color: #7c89ba;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: #4c5d94;
           text-align: center;
-          line-height: 2;
-          max-width: 320px;
+          line-height: 1.5;
+          max-width: 340px;
           margin: 0;
         }
 
         .dl-error {
-          font-size: clamp(0.32rem, 2.2vw, 0.5rem);
-          color: #d64545;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.95rem;
+          font-weight: 700;
+          color: #c93b3b;
           text-align: center;
-          letter-spacing: 0.5px;
-          line-height: 2;
-          max-width: 340px;
+          line-height: 1.55;
+          max-width: 360px;
           background: #fff0f0;
           border: 2px solid #f0c0c0;
           border-radius: 12px;

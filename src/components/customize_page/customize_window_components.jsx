@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { getFilterCss } from "@/lib/filters";
 import { loadStripSession, saveCustomizeState } from "@/lib/session_storage";
@@ -18,6 +18,20 @@ const FOOTER_LABELS = {
   bay: "ᜂᜋᜓᜁᜇᜒᜃ᜔ᜀᜋ᜔",
 };
 
+// Staggered spawn spots so adding multiple stickers spreads them out visibly
+const SPAWN_SPOTS = [
+  { x: 50, y: 24 },
+  { x: 24, y: 42 },
+  { x: 76, y: 56 },
+  { x: 30, y: 74 },
+  { x: 72, y: 20 },
+  { x: 50, y: 50 },
+];
+
+function makeStickerUid() {
+  return `st_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
 export default function CustomizeWindowComponent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -30,11 +44,13 @@ export default function CustomizeWindowComponent() {
   const [layoutPhotos,        setLayoutPhotos]        = useState(paramPhotos || 4);
   const [selectedFilter,      setSelectedFilter]      = useState("none");
   const [selectedBg,          setSelectedBg]          = useState(null);
-  const [selectedSticker,     setSelectedSticker]     = useState(null);
+  const [placedStickers,      setPlacedStickers]      = useState([]);
+  const [activeStickerUid,    setActiveStickerUid]    = useState(null);
   const [selectedTranslation, setSelectedTranslation] = useState("en");
   const [loadingSession,      setLoadingSession]      = useState(true);
 
   const hydratedRef = useRef(false);
+  const stripRef = useRef(null);
 
   // Load user's photos + customize choices from browser-session local storage
   useEffect(() => {
@@ -56,7 +72,7 @@ export default function CustomizeWindowComponent() {
         if (customize) {
           setSelectedFilter(customize.selectedFilter ?? "none");
           setSelectedBg(customize.selectedBg ?? null);
-          setSelectedSticker(customize.selectedSticker ?? null);
+          setPlacedStickers(Array.isArray(customize.placedStickers) ? customize.placedStickers : []);
           setSelectedTranslation(customize.selectedTranslation ?? "en");
         }
 
@@ -80,10 +96,57 @@ export default function CustomizeWindowComponent() {
     saveCustomizeState({
       selectedFilter,
       selectedBg,
-      selectedSticker,
+      placedStickers,
       selectedTranslation,
     });
-  }, [selectedFilter, selectedBg, selectedSticker, selectedTranslation]);
+  }, [selectedFilter, selectedBg, placedStickers, selectedTranslation]);
+
+  const isWideStrip = layoutCols >= 2;
+
+  const handleAddSticker = useCallback(
+    (stickerId) => {
+      setPlacedStickers((prev) => {
+        const spot = SPAWN_SPOTS[prev.length % SPAWN_SPOTS.length];
+        const newItem = {
+          uid: makeStickerUid(),
+          stickerId,
+          x: spot.x,
+          y: spot.y,
+          size: isWideStrip ? 22 : 30,
+          rotate: 0,
+        };
+        setActiveStickerUid(newItem.uid);
+        return [...prev, newItem];
+      });
+    },
+    [isWideStrip]
+  );
+
+  const handleMoveSticker = useCallback((uid, x, y) => {
+    setPlacedStickers((prev) =>
+      prev.map((s) => (s.uid === uid ? { ...s, x, y } : s))
+    );
+  }, []);
+
+  const handleResizeSticker = useCallback((uid, deltaPct) => {
+    setPlacedStickers((prev) =>
+      prev.map((s) =>
+        s.uid === uid
+          ? { ...s, size: Math.max(12, Math.min(54, (s.size ?? 30) + deltaPct)) }
+          : s
+      )
+    );
+  }, []);
+
+  const handleRemoveSticker = useCallback((uid) => {
+    setPlacedStickers((prev) => prev.filter((s) => s.uid !== uid));
+    setActiveStickerUid((curr) => (curr === uid ? null : curr));
+  }, []);
+
+  const handleClearStickers = useCallback(() => {
+    setPlacedStickers([]);
+    setActiveStickerUid(null);
+  }, []);
 
   const cssFilter    = getFilterCss(selectedFilter);
   const slotCount    = Math.max(layoutPhotos, rawPhotos.length);
@@ -91,7 +154,6 @@ export default function CustomizeWindowComponent() {
   const previewPhoto = rawPhotos[0] ?? null;
   const activeBgSrc  = selectedBg ? getBgSrc(selectedBg) : null;
   const footerText   = FOOTER_LABELS[selectedTranslation] ?? "OmoideCam";
-  const isWideStrip  = layoutCols >= 2;
   const hasPhotos    = rawPhotos.length > 0;
 
   return (
@@ -104,7 +166,7 @@ export default function CustomizeWindowComponent() {
           display: flex;
           flex-direction: row;
           align-items: stretch;
-          font-family: 'Press Start 2P', monospace;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
           animation: cwFadeIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
           min-height: 100vh;
         }
@@ -115,10 +177,10 @@ export default function CustomizeWindowComponent() {
         }
 
         /* ════════════════════════════════════════════════════
-           LEFT — 40%, sticky
+           LEFT — 38%, sticky
         ════════════════════════════════════════════════════ */
         .cw-left {
-          width: 40%;
+          width: 38%;
           flex-shrink: 0;
           position: sticky;
           top: 0;
@@ -127,10 +189,10 @@ export default function CustomizeWindowComponent() {
           flex-direction: column;
           align-items: center;
           justify-content: space-between;
-          padding: clamp(16px, 2.5vw, 32px) clamp(14px, 2vw, 24px);
-          gap: clamp(10px, 1.5vw, 18px);
+          padding: clamp(16px, 2.2vw, 28px) clamp(14px, 2vw, 24px);
+          gap: 12px;
           background: transparent;
-          border-right: 2px solid rgba(129, 152, 237, 0.2);
+          border-right: 2px solid rgba(129, 152, 237, 0.25);
           box-sizing: border-box;
           overflow-y: auto;
           overflow-x: hidden;
@@ -146,63 +208,78 @@ export default function CustomizeWindowComponent() {
           justify-content: space-between;
           gap: 10px;
           flex-shrink: 0;
+          position: relative;
+          z-index: 5;
         }
 
         .cw-preview-label {
-          font-size: clamp(0.9rem, 2.5vw, 1.6rem);
-          color: #5b7fcb;
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.95rem, 2.2vw, 1.5rem);
+          color: #4b6cc4;
           letter-spacing: 2px;
-          text-shadow: 0 3px 0px #a8c4f0;
+          text-shadow: 0 3px 0px #b9cdf5;
         }
 
         .cw-new-btn {
-          background: #d4dcf7;
-          border: 2px solid #8198ed;
-          border-radius: 6px;
-          padding: 6px 10px;
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.28rem, 0.7vw, 0.42rem);
-          color: #5b7fcb;
+          background: #ffffff;
+          border: 2px solid #7d93e8;
+          border-radius: 8px;
+          padding: 7px 12px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.85rem;
+          font-weight: 700;
+          color: #4660b8;
           cursor: pointer;
           white-space: nowrap;
           transition: background 0.12s, transform 0.12s;
         }
 
         .cw-new-btn:hover {
-          background: #c4d0f8;
+          background: #e5ecff;
           transform: translateY(-1px);
         }
 
         .cw-strip-outer {
-          flex: 1;
+          flex: 1 1 auto;
+          min-height: 0;
           display: flex;
+          flex-direction: column;
           align-items: center;
-          justify-content: center;
+          justify-content: safe center;
+          gap: 10px;
           width: 100%;
-          min-height: 120px;
+          overflow-y: auto;
+          overflow-x: hidden;
+          padding: 12px 14px;
+          box-sizing: border-box;
+          scrollbar-width: none;
         }
+
+        .cw-strip-outer::-webkit-scrollbar { display: none; }
 
         .cw-strip {
           display: flex;
           flex-direction: column;
-          width: clamp(110px, 52%, 185px);
+          width: clamp(136px, 14.5vw, 184px);
           background: #ffffff;
           background-size: cover;
           background-position: center;
-          padding: clamp(4px, 0.6vw, 7px) clamp(4px, 0.6vw, 7px) 0;
-          gap: clamp(2px, 0.3vw, 4px);
-          box-shadow: 0 6px 28px rgba(100,120,190,0.25), 0 2px 8px rgba(0,0,0,0.1);
+          padding: clamp(5px, 0.6vw, 7px) clamp(5px, 0.6vw, 7px) 0;
+          gap: clamp(3px, 0.35vw, 4px);
+          box-shadow: 0 8px 28px rgba(80,104,180,0.28), 0 2px 8px rgba(0,0,0,0.12);
           transition: background-image 0.3s;
-          overflow: hidden;
+          overflow: visible;
+          position: relative;
+          flex-shrink: 0;
         }
 
         .cw-strip--wide {
-          width: clamp(190px, 76%, 300px);
+          width: clamp(210px, 23vw, 286px);
         }
 
         .cw-strip-grid {
           display: grid;
-          gap: clamp(2px, 0.3vw, 4px);
+          gap: clamp(3px, 0.4vw, 5px);
         }
 
         .cw-strip-slot {
@@ -227,6 +304,8 @@ export default function CustomizeWindowComponent() {
           height: 100%;
           object-fit: cover;
           display: block;
+          pointer-events: none;
+          user-select: none;
           transition: filter 0.3s ease;
         }
 
@@ -234,84 +313,96 @@ export default function CustomizeWindowComponent() {
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: clamp(12px, 2vw, 26px) 0 clamp(8px, 1.4vw, 18px);
+          padding: clamp(14px, 2vw, 26px) 0 clamp(10px, 1.4vw, 18px);
           flex-shrink: 0;
+          pointer-events: none;
         }
 
         .cw-strip-footer-text {
-          font-size: clamp(0.28rem, 0.65vw, 0.48rem);
-          color: #8198ed;
-          letter-spacing: clamp(2px, 0.4vw, 5px);
+          font-size: clamp(0.42rem, 0.8vw, 0.62rem);
+          color: #6b84e6;
+          letter-spacing: clamp(2px, 0.35vw, 4px);
           white-space: nowrap;
           text-align: center;
-          opacity: 0.85;
           font-family: 'Press Start 2P', monospace;
           transition: font-size 0.2s, font-weight 0.2s, letter-spacing 0.2s;
         }
 
         .cw-strip-footer-text--cjk {
           font-family: 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', sans-serif;
-          font-size: clamp(0.55rem, 1.2vw, 0.85rem);
+          font-size: clamp(0.75rem, 1.3vw, 1rem);
           font-weight: 700;
-          letter-spacing: clamp(1px, 0.2vw, 3px);
-          opacity: 1;
+          letter-spacing: 2px;
         }
 
         .cw-strip-footer-text--bay {
           font-family: 'Noto Sans Tagalog', sans-serif;
-          font-size: clamp(0.6rem, 1.3vw, 0.95rem);
+          font-size: clamp(0.8rem, 1.4vw, 1.08rem);
           font-weight: 700;
-          letter-spacing: clamp(1px, 0.15vw, 2px);
-          opacity: 1;
+          letter-spacing: 1.5px;
+        }
+
+        .cw-drag-tip {
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: #465994;
+          background: rgba(255, 255, 255, 0.85);
+          border: 1.5px solid #c4d0f8;
+          border-radius: 999px;
+          padding: 5px 12px;
+          text-align: center;
+          margin: 0;
         }
 
         /* Empty session card */
         .cw-empty-card {
           background: #ffffff;
           border: 3px solid #8198ed;
-          border-radius: 14px;
-          padding: clamp(20px, 4vw, 32px);
+          border-radius: 16px;
+          padding: 24px;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 16px;
+          gap: 14px;
           text-align: center;
           max-width: 340px;
           box-shadow: 0 8px 24px rgba(100,120,190,0.2);
         }
 
         .cw-empty-title {
-          font-size: clamp(0.55rem, 1.5vw, 0.85rem);
-          color: #5b7fcb;
+          font-family: 'Press Start 2P', monospace;
+          font-size: 0.78rem;
+          color: #4660b8;
           margin: 0;
-          line-height: 1.8;
+          line-height: 1.6;
         }
 
         .cw-empty-desc {
-          font-size: clamp(0.32rem, 0.9vw, 0.48rem);
-          color: #8792c4;
+          font-size: 0.92rem;
+          font-weight: 500;
+          color: #4a5b91;
           margin: 0;
-          line-height: 2;
+          line-height: 1.5;
         }
 
         .cw-empty-btn {
-          background: #8198ed;
+          background: #6c84e8;
           color: #ffffff;
           border: none;
-          border-radius: 8px;
+          border-radius: 10px;
           padding: 12px 18px;
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.4rem, 1vw, 0.58rem);
+          font-size: 0.62rem;
           cursor: pointer;
-          box-shadow: 3px 3px 0px #5b6fbc;
+          box-shadow: 3px 3px 0px #4f64bd;
         }
 
         .cw-empty-btn:hover {
-          background: #7088e0;
+          background: #5b75e0;
         }
 
         /* ════════════════════════════════════════════════════
-           RIGHT — 60%, #EFEFFF, sticky + internal scroll
+           RIGHT — 62%, #EFEFFF, sticky + internal scroll
         ════════════════════════════════════════════════════ */
         .cw-right {
           flex: 1;
@@ -321,19 +412,19 @@ export default function CustomizeWindowComponent() {
           height: 100vh;
           overflow-y: auto;
           overflow-x: hidden;
-          padding: clamp(20px, 3vw, 36px) clamp(20px, 3.5vw, 48px) clamp(40px, 5vw, 60px);
+          padding: clamp(20px, 2.8vw, 34px) clamp(20px, 3vw, 44px) clamp(40px, 5vw, 60px);
           display: flex;
           flex-direction: column;
-          gap: clamp(28px, 4vw, 48px);
+          gap: clamp(26px, 3.4vw, 42px);
           background: #EFEFFF;
           box-sizing: border-box;
           scrollbar-width: thin;
-          scrollbar-color: #8198ed #d4dcf7;
+          scrollbar-color: #6c84e8 #d4dcf7;
         }
 
-        .cw-right::-webkit-scrollbar         { width: 7px; }
+        .cw-right::-webkit-scrollbar         { width: 8px; }
         .cw-right::-webkit-scrollbar-track   { background: #d4dcf7; border-radius: 999px; }
-        .cw-right::-webkit-scrollbar-thumb   { background: #8198ed; border-radius: 999px; }
+        .cw-right::-webkit-scrollbar-thumb   { background: #6c84e8; border-radius: 999px; }
 
         /* ════════════════════════════════════════════════════
            MOBILE
@@ -350,14 +441,14 @@ export default function CustomizeWindowComponent() {
             height: auto;
             min-height: unset;
             border-right: none;
-            border-bottom: 2px solid rgba(129, 152, 237, 0.2);
+            border-bottom: 2px solid rgba(129, 152, 237, 0.25);
             overflow: visible;
-            padding: clamp(16px, 4vw, 28px) clamp(16px, 5vw, 28px);
+            padding: 18px 16px 20px;
           }
 
-          .cw-strip-outer { min-height: unset; padding: 16px 0 8px; }
-          .cw-strip       { width: clamp(140px, 46vw, 210px); }
-          .cw-strip--wide { width: clamp(220px, 76vw, 320px); }
+          .cw-strip-outer { min-height: unset; overflow: visible; padding: 12px 14px 6px; }
+          .cw-strip       { width: clamp(160px, 50vw, 225px); }
+          .cw-strip--wide { width: clamp(230px, 78vw, 320px); }
 
           .cw-right {
             width: 100%;
@@ -365,7 +456,7 @@ export default function CustomizeWindowComponent() {
             height: auto;
             overflow-y: visible;
             min-height: unset;
-            padding: clamp(20px, 5vw, 32px) clamp(16px, 5vw, 28px) 48px;
+            padding: 20px 16px 48px;
           }
         }
       `}</style>
@@ -373,15 +464,23 @@ export default function CustomizeWindowComponent() {
       <div className="cw-page">
 
         {/* ══ LEFT — sticky preview ══ */}
-        <div className="cw-left">
+        <div
+          className="cw-left"
+          onClick={(e) => {
+            if (!e.target.closest("[data-sticker-uid]")) {
+              setActiveStickerUid(null);
+            }
+          }}
+        >
           <div className="cw-left-header">
             <span className="cw-preview-label">Preview</span>
             <button
+              type="button"
               className="cw-new-btn"
               onClick={() => router.push("/selection")}
               title="Start a new photo strip"
             >
-              ← New
+              ← New Strip
             </button>
           </div>
 
@@ -390,9 +489,10 @@ export default function CustomizeWindowComponent() {
               <div className="cw-empty-card">
                 <p className="cw-empty-title">No photos in this session</p>
                 <p className="cw-empty-desc">
-                  Photos stay saved while your browser is open and clear when you exit. Take or upload new photos to start customizing!
+                  Your photos stay saved while your browser is open and clear automatically when you exit. Take or upload new photos to start customizing!
                 </p>
                 <button
+                  type="button"
                   className="cw-empty-btn"
                   onClick={() => router.push("/selection")}
                 >
@@ -400,54 +500,74 @@ export default function CustomizeWindowComponent() {
                 </button>
               </div>
             ) : (
-              <div
-                className={`cw-strip${isWideStrip ? " cw-strip--wide" : ""}`}
-                style={{
-                  ...(activeBgSrc ? { backgroundImage: `url(${activeBgSrc})` } : {}),
-                  position: "relative",
-                }}
-              >
+              <>
                 <div
-                  className="cw-strip-grid"
-                  style={{ gridTemplateColumns: `repeat(${layoutCols}, 1fr)` }}
+                  ref={stripRef}
+                  className={`cw-strip${isWideStrip ? " cw-strip--wide" : ""}`}
+                  style={activeBgSrc ? { backgroundImage: `url(${activeBgSrc})` } : undefined}
+                  onClick={(e) => {
+                    if (!e.target.closest("[data-sticker-uid]")) {
+                      setActiveStickerUid(null);
+                    }
+                  }}
                 >
-                  {slots.map((url, i) => (
-                    <div
-                      key={i}
-                      className={`cw-strip-slot${url ? "" : " cw-strip-slot--empty"}`}
-                    >
-                      {url && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={url}
-                          alt={`Photo ${i + 1}`}
-                          className="cw-slot-img"
-                          style={{
-                            filter: cssFilter || "none",
-                            imageRendering: selectedFilter === "pixelate" ? "pixelated" : "auto",
-                          }}
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                <StickersOverlay selectedSticker={selectedSticker} />
-
-                <div className="cw-strip-footer">
-                  <span
-                    className={`cw-strip-footer-text${
-                      ["ko", "zh", "ja"].includes(selectedTranslation)
-                        ? " cw-strip-footer-text--cjk"
-                        : selectedTranslation === "bay"
-                        ? " cw-strip-footer-text--bay"
-                        : ""
-                    }`}
+                  <div
+                    className="cw-strip-grid"
+                    style={{ gridTemplateColumns: `repeat(${layoutCols}, 1fr)` }}
                   >
-                    {footerText}
-                  </span>
+                    {slots.map((url, i) => (
+                      <div
+                        key={i}
+                        className={`cw-strip-slot${url ? "" : " cw-strip-slot--empty"}`}
+                      >
+                        {url && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={url}
+                            alt={`Photo ${i + 1}`}
+                            className="cw-slot-img"
+                            draggable={false}
+                            style={{
+                              filter: cssFilter || "none",
+                              imageRendering: selectedFilter === "pixelate" ? "pixelated" : "auto",
+                            }}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <StickersOverlay
+                    placedStickers={placedStickers}
+                    activeStickerUid={activeStickerUid}
+                    stripRef={stripRef}
+                    onSelectSticker={setActiveStickerUid}
+                    onMoveSticker={handleMoveSticker}
+                    onResizeSticker={handleResizeSticker}
+                    onRemoveSticker={handleRemoveSticker}
+                  />
+
+                  <div className="cw-strip-footer">
+                    <span
+                      className={`cw-strip-footer-text${
+                        ["ko", "zh", "ja"].includes(selectedTranslation)
+                          ? " cw-strip-footer-text--cjk"
+                          : selectedTranslation === "bay"
+                          ? " cw-strip-footer-text--bay"
+                          : ""
+                      }`}
+                    >
+                      {footerText}
+                    </span>
+                  </div>
                 </div>
-              </div>
+
+                {placedStickers.length > 0 && (
+                  <p className="cw-drag-tip">
+                    Drag stickers to move · Tap a sticker to resize or remove
+                  </p>
+                )}
+              </>
             )}
           </div>
 
@@ -459,7 +579,7 @@ export default function CustomizeWindowComponent() {
             footerText={footerText}
             translationId={selectedTranslation}
             cols={layoutCols}
-            selectedSticker={selectedSticker}
+            placedStickers={placedStickers}
             disabled={loadingSession || !hasPhotos}
           />
         </div>
@@ -478,8 +598,9 @@ export default function CustomizeWindowComponent() {
           />
 
           <StickerComponents
-            selectedSticker={selectedSticker}
-            onStickerSelect={setSelectedSticker}
+            placedStickers={placedStickers}
+            onAddSticker={handleAddSticker}
+            onClearStickers={handleClearStickers}
           />
 
           <TranslationComponent

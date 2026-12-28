@@ -15,7 +15,7 @@ export default function DownloadComponents({
   footerText,
   translationId,
   cols,
-  selectedSticker,
+  placedStickers,
   disabled,
 }) {
   const [qrUrl, setQrUrl] = useState(null);
@@ -93,7 +93,7 @@ export default function DownloadComponents({
         footerText: footerText ?? "OmoideCam",
         translationId: translationId ?? "en",
         filterId: filterId ?? "none",
-        selectedSticker: selectedSticker ?? null,
+        placedStickers: placedStickers ?? [],
       });
       triggerBlobDownload(blob, "omoidecam_strip.png");
     } catch (err) {
@@ -119,7 +119,7 @@ export default function DownloadComponents({
         footerText: footerText ?? "OmoideCam",
         translationId: translationId ?? "en",
         filterId: filterId ?? "none",
-        selectedSticker: selectedSticker ?? null,
+        placedStickers: placedStickers ?? [],
       });
 
       const host = await hostStripForQR(blob, {
@@ -317,11 +317,12 @@ export default function DownloadComponents({
         }
 
         .dc-error {
-          font-size: clamp(0.26rem, 0.7vw, 0.42rem);
-          color: #ed7070;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.88rem;
+          font-weight: 700;
+          color: #d64545;
           text-align: center;
-          letter-spacing: 0.5px;
-          line-height: 1.8;
+          line-height: 1.5;
         }
 
         .dc-modal-backdrop {
@@ -419,49 +420,51 @@ export default function DownloadComponents({
         }
 
         .dc-modal-status {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.28rem, 0.9vw, 0.42rem);
-          color: #5b7fcb;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.92rem;
+          font-weight: 700;
+          color: #3d56b0;
           background: #eef2ff;
           border: 2px solid #c4d0f8;
-          border-radius: 8px;
-          padding: 8px 12px;
+          border-radius: 10px;
+          padding: 9px 14px;
           text-align: center;
-          line-height: 1.7;
+          line-height: 1.4;
         }
 
         .dc-modal-status--sent {
-          color: #2f855a;
+          color: #246b47;
           background: #ebfaf2;
           border-color: #9ae6b4;
         }
 
         .dc-modal-status--error {
-          color: #d64545;
+          color: #c93b3b;
           background: #fff0f0;
           border-color: #f5b5b5;
         }
 
         .dc-modal-hint {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.24rem, 0.8vw, 0.4rem);
-          color: #8792c4;
-          letter-spacing: 0.5px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: #4c5d94;
           text-align: center;
-          line-height: 2;
+          line-height: 1.5;
           white-space: pre-line;
         }
 
         .dc-modal-warn {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.22rem, 0.7vw, 0.34rem);
-          color: #b7791f;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.84rem;
+          font-weight: 600;
+          color: #8a5c14;
           background: #fefcbf;
           border: 2px solid #f6e05e;
-          border-radius: 8px;
-          padding: 8px 10px;
+          border-radius: 10px;
+          padding: 10px 12px;
           text-align: center;
-          line-height: 1.8;
+          line-height: 1.45;
         }
 
         .dc-modal-footer-row {
@@ -473,23 +476,27 @@ export default function DownloadComponents({
         }
 
         .dc-copy-btn {
-          background: #d4dcf7;
-          border: 2px solid #8198ed;
+          background: #dbe4ff;
+          border: 2px solid #7c93e8;
           border-radius: 8px;
-          padding: 8px 12px;
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.28rem, 0.8vw, 0.42rem);
-          color: #5b7fcb;
+          padding: 8px 14px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.88rem;
+          font-weight: 700;
+          color: #3c54b0;
           cursor: pointer;
+          text-decoration: none;
+          display: inline-flex;
+          align-items: center;
           transition: background 0.12s;
         }
 
-        .dc-copy-btn:hover { background: #c4d0f8; }
+        .dc-copy-btn:hover { background: #c7d5ff; }
 
         .dc-modal-timer {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.36rem, 1.1vw, 0.56rem);
-          color: #8198ed;
+          font-size: 0.72rem;
+          color: #5b75e0;
           letter-spacing: 2px;
         }
         .dc-modal-timer--warning { color: #ed7070; }
@@ -593,6 +600,17 @@ export default function DownloadComponents({
                   <button className="dc-copy-btn" onClick={handleCopyLink}>
                     {copied ? "Copied!" : "Copy Link"}
                   </button>
+
+                  {shareUrl && (
+                    <a
+                      href={shareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="dc-copy-btn"
+                    >
+                      Open Link
+                    </a>
+                  )}
                 </div>
 
                 <span className="dc-modal-hint">

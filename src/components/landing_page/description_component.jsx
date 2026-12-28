@@ -56,35 +56,36 @@ export default function DescriptionComponent() {
 
         .desc-body {
           background: #EFEFFF;
-          padding: 16px 18px 20px 18px;
+          padding: 20px 22px 24px 22px;
           display: flex;
           flex-direction: column;
           gap: 14px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
         }
 
         .desc-headline {
-          font-size: clamp(0.45rem, 1.2vw, 0.75rem);
-          color: #8792C4;
-          letter-spacing: 1px;
-          line-height: 1.8;
+          font-size: clamp(1rem, 1.5vw, 1.18rem);
+          font-weight: 800;
+          color: #364b94;
+          line-height: 1.5;
           text-align: center;
           margin: 0;
         }
 
         .desc-text {
-          font-size: clamp(0.35rem, 0.9vw, 0.55rem);
-          color: #8792C4;
-          letter-spacing: 0.5px;
-          line-height: 2;
+          font-size: clamp(0.92rem, 1.2vw, 1.02rem);
+          font-weight: 500;
+          color: #415287;
+          line-height: 1.65;
           text-align: center;
           margin: 0;
         }
 
         .desc-footer {
-          font-size: clamp(0.35rem, 0.9vw, 0.55rem);
-          color: #8792C4;
-          letter-spacing: 0.5px;
-          line-height: 2;
+          font-size: clamp(0.88rem, 1.1vw, 0.96rem);
+          font-weight: 700;
+          color: #4e63a8;
+          line-height: 1.5;
           text-align: center;
           margin: 0;
           padding-top: 4px;

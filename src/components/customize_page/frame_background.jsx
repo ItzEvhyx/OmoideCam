@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+
 const FRAME_BACKGROUNDS = [
   { id: "background1",  src: "/assets/frame_backgrounds/background1.png"  },
   { id: "background2",  src: "/assets/frame_backgrounds/background2.png"  },
@@ -18,6 +20,27 @@ export function getBgSrc(id) {
 }
 
 export default function FrameBackground({ selectedBg, onBgSelect }) {
+  const scrollRef = useRef(null);
+
+  function scrollByDir(dir) {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(260, el.clientWidth * 0.65), behavior: "smooth" });
+  }
+
+  function handleWheel(e) {
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      const atStart = el.scrollLeft <= 0 && e.deltaY < 0;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
+      if (!atStart && !atEnd) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    }
+  }
+
   return (
     <>
       <style>{`
@@ -27,38 +50,78 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
           width: 100%;
         }
 
+        .fb-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin: 0 0 14px 0;
+        }
+
         .fb-title {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.9rem, 2.5vw, 1.6rem);
-          color: #8198ed;
-          margin: 0 0 clamp(8px, 1.2vw, 14px) 0;
+          font-size: clamp(1rem, 2.2vw, 1.5rem);
+          color: #5b7fcb;
+          margin: 0;
           letter-spacing: 1px;
           text-shadow: 0 3px 0px #c4d0f8;
         }
 
+        .fb-nav {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+
+        .fb-nav-btn {
+          width: 34px;
+          height: 34px;
+          border-radius: 8px;
+          border: 2px solid #8198ed;
+          background: #ffffff;
+          color: #4660b8;
+          font-size: 1.2rem;
+          font-weight: 700;
+          line-height: 1;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 2px 0 #b3c1ff;
+          transition: background 0.12s, transform 0.1s;
+        }
+
+        .fb-nav-btn:hover {
+          background: #e3eaff;
+          transform: translateY(-1px);
+        }
+
+        /* 2x scaled horizontal scroll row */
         .fb-grid {
           display: flex;
           flex-direction: row;
-          gap: clamp(12px, 1.8vw, 22px);
+          gap: clamp(14px, 1.8vw, 22px);
           overflow-x: auto;
           overflow-y: hidden;
-          padding-bottom: 8px;
+          padding: 4px 2px 12px 2px;
           width: 100%;
           scrollbar-width: thin;
-          scrollbar-color: #8198ed #d4dcf7;
+          scrollbar-color: #6c84e8 #d4dcf7;
+          -webkit-overflow-scrolling: touch;
         }
 
-        .fb-grid::-webkit-scrollbar        { height: 5px; }
+        .fb-grid::-webkit-scrollbar        { height: 8px; }
         .fb-grid::-webkit-scrollbar-track  { background: #d4dcf7; border-radius: 999px; }
-        .fb-grid::-webkit-scrollbar-thumb  { background: #8198ed; border-radius: 999px; }
+        .fb-grid::-webkit-scrollbar-thumb  { background: #6c84e8; border-radius: 999px; }
 
         .fb-item {
           position: relative;
-          width: clamp(66px, 9vw, 116px);
-          height: clamp(66px, 9vw, 116px);
+          width: clamp(128px, 14vw, 176px);
+          height: clamp(128px, 14vw, 176px);
           flex-shrink: 0;
-          border-radius: 8px;
-          border: 2.5px solid #b3c1ff;
+          border-radius: 10px;
+          border: 3px solid #a8b8f5;
           overflow: hidden;
           cursor: pointer;
           background: #dde4f8;
@@ -66,26 +129,28 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
         }
 
         .fb-item:hover {
-          border-color: #8198ed;
-          transform: scale(1.06);
-          box-shadow: 0 3px 10px rgba(129, 152, 237, 0.35);
+          border-color: #6c84e8;
+          transform: scale(1.03);
+          box-shadow: 0 5px 14px rgba(108, 132, 232, 0.35);
         }
 
         .fb-item--active {
-          border-color: #8198ed;
-          border-width: 3px;
-          box-shadow: 0 0 0 3px rgba(129, 152, 237, 0.3),
-                      0 4px 14px rgba(129, 152, 237, 0.4);
-          transform: scale(1.06);
+          border-color: #5b75e0;
+          border-width: 3.5px;
+          box-shadow: 0 0 0 3px rgba(108, 132, 232, 0.32),
+                      0 5px 16px rgba(108, 132, 232, 0.4);
+          transform: scale(1.03);
         }
 
         /* ── None / clear option ── */
         .fb-item--none {
-          background: #f0f2ff;
+          background: #f4f6ff;
           border-color: #c8d0f8;
           display: flex;
+          flex-direction: column;
           align-items: center;
           justify-content: center;
+          gap: 6px;
         }
 
         .fb-item--none:hover {
@@ -95,22 +160,32 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
 
         .fb-none-label {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.9rem, 1.8vw, 1.4rem);
-          color: #c8b0b0;
+          font-size: clamp(1.3rem, 2.2vw, 1.8rem);
+          color: #b89898;
           line-height: 1;
           transition: color 0.15s;
         }
 
-        .fb-item--none:hover .fb-none-label { color: #ed9898; }
+        .fb-none-sub {
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.85rem;
+          font-weight: 700;
+          color: #6d7394;
+        }
+
+        .fb-item--none:hover .fb-none-label { color: #e07272; }
 
         .fb-item--none.fb-item--active {
-          border-color: #ed9898;
-          box-shadow: 0 0 0 3px rgba(237,152,152,0.25),
-                      0 4px 14px rgba(237,152,152,0.3);
+          border-color: #e07272;
+          box-shadow: 0 0 0 3px rgba(224,114,114,0.25),
+                      0 4px 14px rgba(224,114,114,0.3);
           background: #fce8e8;
         }
 
-        .fb-item--none.fb-item--active .fb-none-label { color: #ed7070; }
+        .fb-item--none.fb-item--active .fb-none-label,
+        .fb-item--none.fb-item--active .fb-none-sub {
+          color: #d64545;
+        }
 
         .fb-shimmer {
           position: absolute;
@@ -127,10 +202,11 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
 
         .fb-check {
           position: absolute;
-          top: 4px; right: 4px;
-          width: clamp(14px, 1.8vw, 20px);
-          height: clamp(14px, 1.8vw, 20px);
-          background: #8198ed;
+          top: 8px; right: 8px;
+          width: 26px;
+          height: 26px;
+          background: #5b75e0;
+          border: 2px solid #ffffff;
           border-radius: 50%;
           display: flex;
           align-items: center;
@@ -147,15 +223,39 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
         .fb-check svg {
           width: 60%; height: 60%;
           stroke: #ffffff;
-          stroke-width: 2.5;
+          stroke-width: 2.8;
           fill: none;
+        }
+
+        @media (max-width: 768px) {
+          .fb-nav { display: none; }
         }
       `}</style>
 
       <div className="fb-root">
-        <h2 className="fb-title">Background</h2>
+        <div className="fb-header">
+          <h2 className="fb-title">Background</h2>
+          <div className="fb-nav">
+            <button
+              type="button"
+              className="fb-nav-btn"
+              onClick={() => scrollByDir(-1)}
+              aria-label="Scroll backgrounds left"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="fb-nav-btn"
+              onClick={() => scrollByDir(1)}
+              aria-label="Scroll backgrounds right"
+            >
+              ›
+            </button>
+          </div>
+        </div>
 
-        <div className="fb-grid">
+        <div ref={scrollRef} className="fb-grid" onWheel={handleWheel}>
           {/* None / clear option — always first */}
           <div
             className={`fb-item fb-item--none${!selectedBg ? " fb-item--active" : ""}`}
@@ -163,6 +263,7 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
             title="No background"
           >
             <span className="fb-none-label">✕</span>
+            <span className="fb-none-sub">White</span>
           </div>
 
           {FRAME_BACKGROUNDS.map((bg) => {
@@ -177,7 +278,7 @@ export default function FrameBackground({ selectedBg, onBgSelect }) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={bg.src}
-                  alt=""
+                  alt={bg.id}
                   style={{
                     position: "absolute",
                     inset: 0,

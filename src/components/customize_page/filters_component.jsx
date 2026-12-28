@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { FILTERS, FILTER_ORDER } from "@/lib/filters";
 
 const FALLBACK_PREVIEW = "/assets/images/placeholder_image.png";
@@ -9,7 +10,28 @@ export default function FiltersComponent({
   onFilterSelect,
   previewPhoto,
 }) {
+  const scrollRef = useRef(null);
   const thumbSrc = previewPhoto || FALLBACK_PREVIEW;
+
+  function scrollByDir(dir) {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(260, el.clientWidth * 0.65), behavior: "smooth" });
+  }
+
+  function handleWheel(e) {
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    // Allow horizontal mouse-wheel scrolling when user scrolls vertically over the strip on desktop
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      const atStart = el.scrollLeft <= 0 && e.deltaY < 0;
+      const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
+      if (!atStart && !atEnd) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    }
+  }
 
   return (
     <>
@@ -21,44 +43,83 @@ export default function FiltersComponent({
           width: 100%;
         }
 
+        .fc-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin: 0 0 14px 0;
+        }
+
         .fc-title {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.9rem, 2.2vw, 1.4rem);
-          color: #8198ed;
-          margin: 0 0 clamp(8px, 1.2vw, 14px) 0;
+          font-size: clamp(1rem, 2.2vw, 1.5rem);
+          color: #5b7fcb;
+          margin: 0;
           letter-spacing: 1px;
           text-shadow: 0 3px 0px #c4d0f8;
         }
 
-        /* Outer scroll wrapper — scrolls horizontally when filters overflow */
+        .fc-nav {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+
+        .fc-nav-btn {
+          width: 34px;
+          height: 34px;
+          border-radius: 8px;
+          border: 2px solid #8198ed;
+          background: #ffffff;
+          color: #4660b8;
+          font-size: 1.2rem;
+          font-weight: 700;
+          line-height: 1;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 2px 0 #b3c1ff;
+          transition: background 0.12s, transform 0.1s;
+        }
+
+        .fc-nav-btn:hover {
+          background: #e3eaff;
+          transform: translateY(-1px);
+        }
+
+        /* Horizontal scroll container */
         .fc-scroll-outer {
           width: 100%;
           overflow-x: auto;
           overflow-y: hidden;
           scrollbar-width: thin;
-          scrollbar-color: #8198ed #d4dcf7;
-          padding-bottom: 6px;
+          scrollbar-color: #6c84e8 #d4dcf7;
+          padding: 4px 2px 12px 2px;
+          -webkit-overflow-scrolling: touch;
         }
 
         .fc-scroll-outer::-webkit-scrollbar {
-          height: 6px;
+          height: 8px;
         }
         .fc-scroll-outer::-webkit-scrollbar-track {
           background: #d4dcf7;
           border-radius: 999px;
         }
         .fc-scroll-outer::-webkit-scrollbar-thumb {
-          background: #8198ed;
+          background: #6c84e8;
           border-radius: 999px;
         }
 
-        /* 2 rows, auto columns, never wraps to more rows */
+        /* 2x scaled 2-row horizontal grid */
         .fc-grid {
           display: grid;
-          grid-template-rows: repeat(2, 1fr);
+          grid-template-rows: repeat(2, auto);
           grid-auto-flow: column;
-          grid-auto-columns: clamp(72px, 10vw, 100px);
-          gap: clamp(6px, 1vw, 10px);
+          grid-auto-columns: clamp(128px, 14vw, 176px);
+          gap: clamp(12px, 1.4vw, 18px);
           width: max-content;
         }
 
@@ -66,16 +127,16 @@ export default function FiltersComponent({
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: clamp(4px, 0.6vw, 7px);
+          gap: 8px;
           cursor: pointer;
         }
 
         .fc-thumb {
           position: relative;
-          width: clamp(72px, 10vw, 100px);
-          height: clamp(72px, 10vw, 100px);
-          border-radius: 6px;
-          border: 2.5px solid #b3c1ff;
+          width: clamp(128px, 14vw, 176px);
+          height: clamp(128px, 14vw, 176px);
+          border-radius: 10px;
+          border: 3px solid #a8b8f5;
           background: #dde4f8;
           overflow: hidden;
           transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
@@ -90,26 +151,26 @@ export default function FiltersComponent({
         }
 
         .fc-item:hover .fc-thumb {
-          border-color: #8198ed;
-          transform: scale(1.06);
-          box-shadow: 0 3px 10px rgba(129, 152, 237, 0.35);
+          border-color: #6c84e8;
+          transform: scale(1.03);
+          box-shadow: 0 5px 14px rgba(108, 132, 232, 0.35);
         }
 
         .fc-item--active .fc-thumb {
-          border-color: #8198ed;
-          border-width: 3px;
-          box-shadow: 0 0 0 3px rgba(129, 152, 237, 0.3),
-                      0 3px 12px rgba(129, 152, 237, 0.4);
-          transform: scale(1.06);
+          border-color: #5b75e0;
+          border-width: 3.5px;
+          box-shadow: 0 0 0 3px rgba(108, 132, 232, 0.32),
+                      0 5px 16px rgba(108, 132, 232, 0.4);
+          transform: scale(1.03);
         }
 
-        /* Checkmark badge on active */
         .fc-thumb-check {
           position: absolute;
-          top: 4px; right: 4px;
-          width: clamp(14px, 1.8vw, 20px);
-          height: clamp(14px, 1.8vw, 20px);
-          background: #8198ed;
+          top: 8px; right: 8px;
+          width: 26px;
+          height: 26px;
+          background: #5b75e0;
+          border: 2px solid #ffffff;
           border-radius: 50%;
           display: flex; align-items: center; justify-content: center;
           z-index: 5;
@@ -123,17 +184,17 @@ export default function FiltersComponent({
 
         .fc-thumb-check svg {
           width: 60%; height: 60%;
-          stroke: #ffffff; stroke-width: 2.5;
+          stroke: #ffffff; stroke-width: 2.8;
           fill: none;
         }
 
         .fc-label {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.22rem, 0.65vw, 0.38rem);
-          color: #8792c4;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: clamp(0.84rem, 1.1vw, 0.98rem);
+          font-weight: 700;
+          color: #46578f;
           text-align: center;
-          letter-spacing: 0.5px;
-          line-height: 1.4;
+          line-height: 1.25;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -142,14 +203,42 @@ export default function FiltersComponent({
         }
 
         .fc-item--active .fc-label {
-          color: #5b7fcb;
+          color: #2f48a8;
+        }
+
+        @media (max-width: 768px) {
+          .fc-nav { display: none; }
         }
       `}</style>
 
       <div className="fc-root">
-        <h2 className="fc-title">Filters</h2>
+        <div className="fc-header">
+          <h2 className="fc-title">Filters</h2>
+          <div className="fc-nav">
+            <button
+              type="button"
+              className="fc-nav-btn"
+              onClick={() => scrollByDir(-1)}
+              aria-label="Scroll filters left"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="fc-nav-btn"
+              onClick={() => scrollByDir(1)}
+              aria-label="Scroll filters right"
+            >
+              ›
+            </button>
+          </div>
+        </div>
 
-        <div className="fc-scroll-outer">
+        <div
+          ref={scrollRef}
+          className="fc-scroll-outer"
+          onWheel={handleWheel}
+        >
           <div className="fc-grid">
             {FILTER_ORDER.map((filterId) => {
               const filter = FILTERS[filterId];

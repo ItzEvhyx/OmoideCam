@@ -89,9 +89,9 @@ export default function StripLayout({ onSelect, onBack }) {
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: clamp(14px, 2.2vw, 28px);
+          gap: clamp(10px, 1.4vw, 18px);
           animation: stripPopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-          padding: 4px 0 16px 0;
+          padding: 4px 0 12px 0;
           box-sizing: border-box;
         }
 
@@ -194,14 +194,14 @@ export default function StripLayout({ onSelect, onBack }) {
 
         .strip-paper--focus {
           animation: focusPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-          width: clamp(100px, 14vw, 180px);
+          width: clamp(105px, 12vw, 154px);
           box-shadow:
             0 8px 28px rgba(100, 120, 190, 0.28),
             0 2px 8px rgba(0,0,0,0.10);
         }
 
         .strip-paper--wide.strip-paper--focus {
-          width: clamp(190px, 26vw, 340px);
+          width: clamp(190px, 22vw, 290px);
         }
 
         .strip-paper--peek {
@@ -270,23 +270,24 @@ export default function StripLayout({ onSelect, onBack }) {
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 4px;
+          gap: 5px;
         }
 
         .strip-label {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.35rem, 1vw, 0.62rem);
-          color: #5b7fcb;
+          font-size: clamp(0.68rem, 1.3vw, 0.92rem);
+          color: #3f58b5;
           margin: 0;
           letter-spacing: 1px;
         }
 
         .strip-sublabel {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.3rem, 0.85vw, 0.52rem);
-          color: #8792C4;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: clamp(0.9rem, 1.2vw, 1.05rem);
+          font-weight: 700;
+          color: #495b91;
           margin: 0;
-          letter-spacing: 1px;
+          letter-spacing: 0.5px;
         }
 
         /* Dots */

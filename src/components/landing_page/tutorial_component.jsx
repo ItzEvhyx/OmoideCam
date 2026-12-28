@@ -61,8 +61,9 @@ export default function TutorialComponent() {
 
         .tutorial-title {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.8rem, 2.5vw, 1.4rem);
-          color: #8198ed;
+          font-size: clamp(1rem, 2.5vw, 1.5rem);
+          color: #4b6cc4;
+          text-shadow: 0 3px 0 #c4d0f8;
           letter-spacing: 2px;
           text-align: center;
           margin: 0 0 8px 0;
@@ -83,39 +84,39 @@ export default function TutorialComponent() {
         }
 
         .step-card {
-          background: #eef2ff;
+          background: #f5f7ff;
           border: 3px solid #8198ed;
           border-radius: 12px;
-          padding: 18px 20px;
+          padding: 20px 22px;
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          gap: 8px;
           box-shadow: 4px 4px 0px rgba(129, 152, 237, 0.3);
         }
 
         .step-number {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.5rem, 1.2vw, 0.75rem);
-          color: #8792C4;
+          font-size: clamp(0.68rem, 1.1vw, 0.82rem);
+          color: #5b75e0;
           letter-spacing: 1px;
           margin: 0;
         }
 
         .step-title {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.45rem, 1vw, 0.65rem);
-          color: #8792C4;
-          letter-spacing: 1px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: clamp(1.02rem, 1.4vw, 1.18rem);
+          font-weight: 800;
+          color: #344785;
           margin: 0;
-          line-height: 1.6;
+          line-height: 1.35;
         }
 
         .step-desc {
-          font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.32rem, 0.8vw, 0.48rem);
-          color:#9EADEB;
-          letter-spacing: 0.5px;
-          line-height: 2;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: clamp(0.92rem, 1.1vw, 1rem);
+          font-weight: 500;
+          color: #475890;
+          line-height: 1.6;
           margin: 0;
         }
       `}</style>

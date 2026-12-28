@@ -328,6 +328,7 @@ export async function compositeStrip({
   translationId = "en",
   filterId = "none",
   selectedSticker = null,
+  placedStickers = null,
 }) {
   if (!photos?.length) {
     throw new Error("No photos available to generate photo strip");
@@ -403,8 +404,33 @@ export async function compositeStrip({
     throw new Error("Could not load any photos for the strip. Please re-upload or retake your photos.");
   }
 
-  // 3. Stickers
-  if (selectedSticker && STICKER_SRCS[selectedSticker]) {
+  // 3. Stickers — prefer freely positioned placedStickers; fallback to legacy selectedSticker
+  if (Array.isArray(placedStickers) && placedStickers.length > 0) {
+    const imgCache = new Map();
+    for (const s of placedStickers) {
+      const src = STICKER_SRCS[s.stickerId];
+      if (!src) continue;
+      let stickerImg = imgCache.get(s.stickerId);
+      if (stickerImg === undefined) {
+        stickerImg = await loadImage(src);
+        imgCache.set(s.stickerId, stickerImg);
+      }
+      if (!stickerImg) continue;
+
+      const sizePct = typeof s.size === "number" ? s.size : isWide ? 22 : 30;
+      const drawW = (sizePct / 100) * canvasW;
+      const aspect = stickerImg.naturalWidth / stickerImg.naturalHeight || 1;
+      const drawH = drawW / aspect;
+      const cx = (s.x / 100) * canvasW;
+      const cy = (s.y / 100) * canvasH;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(((s.rotate ?? 0) * Math.PI) / 180);
+      ctx.drawImage(stickerImg, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+    }
+  } else if (selectedSticker && STICKER_SRCS[selectedSticker]) {
     const stickerImg = await loadImage(STICKER_SRCS[selectedSticker]);
     if (stickerImg) {
       const placements = getStickerPlacements(selectedSticker);
