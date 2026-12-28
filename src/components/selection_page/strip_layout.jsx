@@ -93,18 +93,21 @@ export default function StripLayout({ onSelect, onBack }) {
           align-items: center;
           gap: clamp(10px, 1.4vw, 18px);
           animation: stripPopIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-          padding: 4px 0 12px 0;
+          padding: 10px 0 20px 0;
           box-sizing: border-box;
         }
 
         .sl-title {
           font-family: 'Press Start 2P', monospace;
-          font-size: clamp(0.8rem, 2.2vw, 1.5rem);
+          font-size: clamp(0.85rem, 2.2vw, 1.45rem);
           color: #5b7fcb;
           text-shadow: 0 4px 0px #a8c4f0;
           letter-spacing: 3px;
+          line-height: 1.5;
           margin: 0;
           text-align: center;
+          position: relative;
+          z-index: 2;
         }
 
         .sl-carousel {

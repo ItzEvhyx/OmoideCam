@@ -680,7 +680,7 @@ export default function DownloadComponents({
             if (e.target === e.currentTarget) closeQrModal(true);
           }}
         >
-          <div className="dc-modal">
+          <div className="dc-modal" role="dialog" aria-modal="true" aria-label="Scan to Download">
             <button
               className="dc-modal-close"
               onClick={() => closeQrModal(true)}

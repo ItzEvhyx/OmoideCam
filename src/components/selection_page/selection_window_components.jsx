@@ -129,11 +129,8 @@ export default function SelectionWindowComponents() {
           flex-direction: column;
           align-items: center;
           gap: clamp(12px, 1.8vw, 24px);
-          overflow-y: auto;
-          overflow-x: hidden;
-          scrollbar-width: none;
+          overflow: visible;
         }
-        .sel-outer::-webkit-scrollbar { display: none; }
 
         .sel-windows-group {
           width: 100%;
