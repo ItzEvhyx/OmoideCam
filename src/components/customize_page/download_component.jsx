@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { compositeStrip, triggerBlobDownload } from "@/lib/strip_compositor";
 import { hostStripForQR } from "@/lib/p2p_share";
+import { clearCurrentStripSession } from "@/lib/session_storage";
 
 const QR_TTL_SECONDS = 600; // 10 minutes
 
@@ -18,6 +20,8 @@ export default function DownloadComponents({
   placedStickers,
   disabled,
 }) {
+  const router = useRouter();
+
   const [qrUrl, setQrUrl] = useState(null);
   const [shareUrl, setShareUrl] = useState(null);
   const [qrLoading, setQrLoading] = useState(false);
@@ -28,11 +32,16 @@ export default function DownloadComponents({
   const [expiresAt, setExpiresAt] = useState(null);
   const [timeLeft, setTimeLeft] = useState(null);
   const [error, setError] = useState(null);
+  const [retakePrompt, setRetakePrompt] = useState(null); // null | "download" | "qr"
 
   const hostRef = useRef(null);
   const timerRef = useRef(null);
+  const qrSentRef = useRef(false);
+  const retakeTimerRef = useRef(null);
 
-  const closeQrModal = useCallback(() => {
+  const closeQrModal = useCallback((promptIfSent = false) => {
+    const wasSent = qrSentRef.current;
+    qrSentRef.current = false;
     if (hostRef.current) {
       hostRef.current.close();
       hostRef.current = null;
@@ -49,9 +58,13 @@ export default function DownloadComponents({
     setExpiresAt(null);
     setTimeLeft(null);
     setCopied(false);
+
+    if (promptIfSent && wasSent) {
+      setRetakePrompt("qr");
+    }
   }, []);
 
-  // Clean up P2P room on unmount
+  // Clean up P2P room & timers on unmount
   useEffect(() => {
     return () => {
       if (hostRef.current) {
@@ -60,6 +73,9 @@ export default function DownloadComponents({
       }
       if (timerRef.current) {
         clearInterval(timerRef.current);
+      }
+      if (retakeTimerRef.current) {
+        clearTimeout(retakeTimerRef.current);
       }
     };
   }, []);
@@ -96,6 +112,10 @@ export default function DownloadComponents({
         placedStickers: placedStickers ?? [],
       });
       triggerBlobDownload(blob, "omoidecam_strip.png");
+      if (retakeTimerRef.current) clearTimeout(retakeTimerRef.current);
+      retakeTimerRef.current = setTimeout(() => {
+        setRetakePrompt("download");
+      }, 1100);
     } catch (err) {
       setError("Download failed: " + (err?.message || "Unknown error"));
     } finally {
@@ -125,6 +145,9 @@ export default function DownloadComponents({
       const host = await hostStripForQR(blob, {
         onStatus: (status) => setQrStatus(status),
         onProgress: (pct) => setQrProgress(pct),
+        onTransferComplete: () => {
+          qrSentRef.current = true;
+        },
       });
 
       hostRef.current = host;
@@ -167,6 +190,20 @@ export default function DownloadComponents({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
+  }
+
+  async function handleConfirmRetake() {
+    closeQrModal(false);
+    setRetakePrompt(null);
+    await clearCurrentStripSession();
+    let modeParam = "";
+    try {
+      const savedMode = sessionStorage.getItem("omoidecam_last_mode");
+      if (savedMode === "camera" || savedMode === "upload") {
+        modeParam = `&mode=${savedMode}`;
+      }
+    } catch { /* ignore */ }
+    router.push(`/selection?phase=layout${modeParam}`);
   }
 
   function formatTime(secs) {
@@ -516,6 +553,91 @@ export default function DownloadComponents({
         }
 
         @keyframes dcSpin { to { transform: rotate(360deg); } }
+
+        .dc-retake-modal {
+          background: #ffffff;
+          border: 3px solid #8198ed;
+          border-radius: 18px;
+          box-shadow: 0 14px 48px rgba(72, 92, 168, 0.4);
+          padding: clamp(22px, 4vw, 32px);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+          width: min(92vw, 410px);
+          text-align: center;
+          animation: dcModalIn 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+        }
+
+        .dc-retake-badge {
+          font-size: 2rem;
+          line-height: 1;
+        }
+
+        .dc-retake-title {
+          font-family: 'Press Start 2P', monospace;
+          font-size: clamp(0.72rem, 1.8vw, 0.96rem);
+          color: #4660b8;
+          margin: 0;
+          line-height: 1.5;
+        }
+
+        .dc-retake-desc {
+          font-size: 0.96rem;
+          font-weight: 600;
+          color: #4a5b91;
+          margin: 0;
+          line-height: 1.55;
+        }
+
+        .dc-retake-actions {
+          display: flex;
+          flex-direction: row;
+          gap: 10px;
+          width: 100%;
+          justify-content: center;
+          flex-wrap: wrap;
+          margin-top: 4px;
+        }
+
+        .dc-retake-btn-primary {
+          flex: 1 1 160px;
+          background: #6c84e8;
+          color: #ffffff;
+          border: none;
+          border-radius: 10px;
+          padding: 12px 16px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.94rem;
+          font-weight: 800;
+          cursor: pointer;
+          box-shadow: 0 3px 0 #4f64bd;
+          transition: background 0.12s, transform 0.08s;
+        }
+
+        .dc-retake-btn-primary:hover {
+          background: #5b75e0;
+          transform: translateY(-1px);
+        }
+
+        .dc-retake-btn-secondary {
+          flex: 1 1 130px;
+          background: #e6ecff;
+          color: #3f55a8;
+          border: 2px solid #b3c1ff;
+          border-radius: 10px;
+          padding: 12px 16px;
+          font-family: var(--font-geist-sans), system-ui, sans-serif;
+          font-size: 0.92rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.12s;
+        }
+
+        .dc-retake-btn-secondary:hover {
+          background: #d7e2ff;
+        }
       `}</style>
 
       <div className="dc-root">
@@ -549,13 +671,13 @@ export default function DownloadComponents({
         <div
           className="dc-modal-backdrop"
           onClick={(e) => {
-            if (e.target === e.currentTarget) closeQrModal();
+            if (e.target === e.currentTarget) closeQrModal(true);
           }}
         >
           <div className="dc-modal">
             <button
               className="dc-modal-close"
-              onClick={closeQrModal}
+              onClick={() => closeQrModal(true)}
               aria-label="Close"
             >
               ✕
@@ -613,6 +735,17 @@ export default function DownloadComponents({
                   )}
                 </div>
 
+                {qrStatus === "sent" && (
+                  <button
+                    type="button"
+                    className="dc-retake-btn-primary"
+                    style={{ width: "100%", flex: "none" }}
+                    onClick={() => closeQrModal(true)}
+                  >
+                    Done! Make Another Strip ›
+                  </button>
+                )}
+
                 <span className="dc-modal-hint">
                   {"Keep this popup open while scanning!\nPhotos transfer directly to your phone\nwith no server upload."}
                 </span>
@@ -624,6 +757,42 @@ export default function DownloadComponents({
                 )}
               </>
             )}
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {retakePrompt && typeof document !== "undefined" && createPortal(
+        <div
+          className="dc-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRetakePrompt(null);
+          }}
+        >
+          <div className="dc-retake-modal" role="dialog" aria-modal="true" aria-label="Retake photo strip prompt">
+            <div className="dc-retake-badge">✦</div>
+            <h3 className="dc-retake-title">
+              {retakePrompt === "qr" ? "Sent to Your Phone!" : "Photo Strip Saved!"}
+            </h3>
+            <p className="dc-retake-desc">
+              All done with this strip? Would you like to retake and choose a new photo strip layout?
+            </p>
+            <div className="dc-retake-actions">
+              <button
+                type="button"
+                className="dc-retake-btn-secondary"
+                onClick={() => setRetakePrompt(null)}
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                className="dc-retake-btn-primary"
+                onClick={handleConfirmRetake}
+              >
+                Yes, Retake Strip ›
+              </button>
+            </div>
           </div>
         </div>,
         document.body

@@ -306,6 +306,24 @@ export async function saveCustomizeState(customize) {
   await writeSessionRecord({ customize });
 }
 
+/** Clears current strip photos & customization state when user chooses to retake. */
+export async function clearCurrentStripSession() {
+  await writeSessionRecord({
+    photos: [],
+    layout: null,
+    cameraDraft: null,
+    uploadDraft: null,
+    customize: {
+      selectedFilter: "none",
+      selectedBg: null,
+      customBg: null,
+      selectedSticker: null,
+      placedStickers: [],
+      selectedTranslation: "en",
+    },
+  });
+}
+
 /** Save/load in-progress camera shots so reloading /camera doesn't lose them. */
 export async function saveCameraDraft(layoutId, photos) {
   await writeSessionRecord({

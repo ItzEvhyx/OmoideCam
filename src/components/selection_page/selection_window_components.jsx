@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import StripLayout from "@/components/selection_page/strip_layout";
 import UploadPhotosComponent from "@/components/camera_page/upload_photos_component";
@@ -44,12 +44,31 @@ function SelectionWindow({ title, icon, iconAlt, heading, description, onClick }
 // phase: "select" | "exiting" | "layout" | "upload" | "exiting-layout"
 export default function SelectionWindowComponents() {
   const router = useRouter();
-  const [phase, setPhase] = useState("select");
-  const [mode, setMode] = useState(null); // "upload" | "camera"
+  const searchParams = useSearchParams();
+
+  const initialPhase = searchParams.get("phase") === "layout" ? "layout" : "select";
+  const paramMode = searchParams.get("mode");
+  const initialMode = (() => {
+    if (paramMode === "camera" || paramMode === "upload") return paramMode;
+    if (initialPhase === "layout" && typeof window !== "undefined") {
+      try {
+        const saved = sessionStorage.getItem("omoidecam_last_mode");
+        if (saved === "camera" || saved === "upload") return saved;
+      } catch { /* ignore */ }
+      return "camera";
+    }
+    return null;
+  })();
+
+  const [phase, setPhase] = useState(initialPhase);
+  const [mode, setMode] = useState(initialMode); // "upload" | "camera"
   const [selectedLayout, setSelectedLayout] = useState(null);
 
   function handleWindowClick(clickedMode) {
     setMode(clickedMode);
+    try {
+      sessionStorage.setItem("omoidecam_last_mode", clickedMode);
+    } catch { /* ignore */ }
     setPhase("exiting");
     setTimeout(() => setPhase("layout"), 300);
   }

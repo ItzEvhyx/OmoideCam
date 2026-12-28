@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Image from "next/image";
 import SelectionWindowComponents from "@/components/selection_page/selection_window_components";
 
@@ -173,7 +173,9 @@ export default function SelectionPage() {
         <div className="sel-content-layer">
           <h1 className="sel-title">Select</h1>
           <div className="sel-windows-wrapper">
-            <SelectionWindowComponents />
+            <Suspense fallback={null}>
+              <SelectionWindowComponents />
+            </Suspense>
           </div>
         </div>
       </main>

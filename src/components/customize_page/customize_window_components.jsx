@@ -182,10 +182,10 @@ export default function CustomizeWindowComponent() {
         }
 
         /* ════════════════════════════════════════════════════
-           LEFT — 38%, sticky
+           LEFT — 44%, sticky (generous room for 2x larger preview strip)
         ════════════════════════════════════════════════════ */
         .cw-left {
-          width: 38%;
+          width: 44%;
           flex-shrink: 0;
           position: sticky;
           top: 0;
@@ -194,14 +194,12 @@ export default function CustomizeWindowComponent() {
           flex-direction: column;
           align-items: center;
           justify-content: space-between;
-          padding: clamp(16px, 2.2vw, 28px) clamp(14px, 2vw, 24px);
-          gap: 12px;
+          padding: clamp(14px, 2vw, 26px) clamp(14px, 2vw, 24px);
+          gap: 10px;
           background: transparent;
           border-right: 2px solid rgba(129, 152, 237, 0.25);
           box-sizing: border-box;
-          overflow-y: auto;
-          overflow-x: hidden;
-          scrollbar-width: none;
+          overflow: hidden;
         }
 
         .cw-left::-webkit-scrollbar { display: none; }
@@ -251,27 +249,29 @@ export default function CustomizeWindowComponent() {
           flex-direction: column;
           align-items: center;
           justify-content: safe center;
-          gap: 10px;
+          gap: 12px;
           width: 100%;
           overflow-y: auto;
           overflow-x: hidden;
-          padding: 12px 14px;
+          padding: 14px 16px;
           box-sizing: border-box;
-          scrollbar-width: none;
+          scrollbar-width: thin;
+          scrollbar-color: rgba(108, 132, 232, 0.5) transparent;
         }
 
-        .cw-strip-outer::-webkit-scrollbar { display: none; }
+        .cw-strip-outer::-webkit-scrollbar       { width: 6px; }
+        .cw-strip-outer::-webkit-scrollbar-thumb { background: rgba(108, 132, 232, 0.45); border-radius: 999px; }
 
         .cw-strip {
           display: flex;
           flex-direction: column;
-          width: clamp(136px, 14.5vw, 184px);
+          width: clamp(230px, 24vw, 340px);
           background: #ffffff;
           background-size: cover;
           background-position: center;
-          padding: clamp(5px, 0.6vw, 7px) clamp(5px, 0.6vw, 7px) 0;
-          gap: clamp(3px, 0.35vw, 4px);
-          box-shadow: 0 8px 28px rgba(80,104,180,0.28), 0 2px 8px rgba(0,0,0,0.12);
+          padding: clamp(8px, 0.9vw, 12px) clamp(8px, 0.9vw, 12px) 0;
+          gap: clamp(5px, 0.55vw, 8px);
+          box-shadow: 0 10px 32px rgba(80,104,180,0.3), 0 3px 10px rgba(0,0,0,0.14);
           transition: background-image 0.3s;
           overflow: visible;
           position: relative;
@@ -279,12 +279,12 @@ export default function CustomizeWindowComponent() {
         }
 
         .cw-strip--wide {
-          width: clamp(210px, 23vw, 286px);
+          width: clamp(300px, 31vw, 430px);
         }
 
         .cw-strip-grid {
           display: grid;
-          gap: clamp(3px, 0.4vw, 5px);
+          gap: clamp(5px, 0.55vw, 8px);
         }
 
         .cw-strip-slot {
@@ -318,13 +318,13 @@ export default function CustomizeWindowComponent() {
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: clamp(14px, 2vw, 26px) 0 clamp(10px, 1.4vw, 18px);
+          padding: clamp(18px, 2.4vw, 34px) 0 clamp(14px, 1.8vw, 24px);
           flex-shrink: 0;
           pointer-events: none;
         }
 
         .cw-strip-footer-text {
-          font-size: clamp(0.42rem, 0.8vw, 0.62rem);
+          font-size: clamp(0.68rem, 1.15vw, 0.92rem);
           color: #6b84e6;
           letter-spacing: clamp(2px, 0.35vw, 4px);
           white-space: nowrap;
@@ -335,14 +335,14 @@ export default function CustomizeWindowComponent() {
 
         .cw-strip-footer-text--cjk {
           font-family: 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', sans-serif;
-          font-size: clamp(0.75rem, 1.3vw, 1rem);
+          font-size: clamp(1.05rem, 1.7vw, 1.4rem);
           font-weight: 700;
           letter-spacing: 2px;
         }
 
         .cw-strip-footer-text--bay {
           font-family: 'Noto Sans Tagalog', sans-serif;
-          font-size: clamp(0.8rem, 1.4vw, 1.08rem);
+          font-size: clamp(1.1rem, 1.8vw, 1.5rem);
           font-weight: 700;
           letter-spacing: 1.5px;
         }
@@ -451,9 +451,9 @@ export default function CustomizeWindowComponent() {
             padding: 18px 16px 20px;
           }
 
-          .cw-strip-outer { min-height: unset; overflow: visible; padding: 12px 14px 6px; }
-          .cw-strip       { width: clamp(160px, 50vw, 225px); }
-          .cw-strip--wide { width: clamp(230px, 78vw, 320px); }
+          .cw-strip-outer { min-height: unset; overflow: visible; padding: 12px 10px 6px; }
+          .cw-strip       { width: clamp(220px, 70vw, 310px); }
+          .cw-strip--wide { width: clamp(270px, 88vw, 380px); }
 
           .cw-right {
             width: 100%;

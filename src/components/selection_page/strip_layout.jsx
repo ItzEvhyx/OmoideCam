@@ -24,7 +24,9 @@ function StripPreview({ layout, focus }) {
           <div key={i} className="strip-photo-slot">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/assets/images/placeholder_image.png"
+              src="/assets/images/placeholder_strip_480.png"
+              srcSet="/assets/images/placeholder_strip_480.png 480w, /assets/images/placeholder_strip_960.png 960w"
+              sizes="(max-width: 640px) 180px, 240px"
               alt="placeholder"
               loading="eager"
               decoding="async"
@@ -194,23 +196,23 @@ export default function StripLayout({ onSelect, onBack }) {
 
         .strip-paper--focus {
           animation: focusPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-          width: clamp(105px, 12vw, 154px);
+          width: clamp(135px, 16vw, 210px);
           box-shadow:
             0 8px 28px rgba(100, 120, 190, 0.28),
             0 2px 8px rgba(0,0,0,0.10);
         }
 
         .strip-paper--wide.strip-paper--focus {
-          width: clamp(190px, 22vw, 290px);
+          width: clamp(235px, 27vw, 370px);
         }
 
         .strip-paper--peek {
-          width: clamp(80px, 12vw, 150px);
+          width: clamp(100px, 13vw, 170px);
           box-shadow: 0 2px 8px rgba(100,120,190,0.12);
         }
 
         .strip-paper--wide.strip-paper--peek {
-          width: clamp(152px, 22vw, 280px);
+          width: clamp(180px, 22vw, 300px);
         }
 
         .strip-top-margin {
@@ -242,6 +244,8 @@ export default function StripLayout({ onSelect, onBack }) {
           height: 100%;
           object-fit: cover;
           display: block;
+          image-rendering: auto;
+          transform: translateZ(0);
         }
 
         /* ── Thick polaroid footer — matches customize page preview ── */
