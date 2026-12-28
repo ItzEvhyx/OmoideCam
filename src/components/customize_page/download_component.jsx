@@ -226,8 +226,10 @@ export default function DownloadComponents({
   const isReady = !disabled && rawPhotos?.length > 0;
 
   const statusText =
-    qrStatus === "connected"
-      ? "Phone connected! Preparing..."
+    qrStatus === "connecting"
+      ? "Connecting to transfer relay..."
+      : qrStatus === "connected"
+      ? "Phone connected! Starting transfer..."
       : qrStatus === "sending"
       ? `Sending photo strip... ${qrProgress}%`
       : qrStatus === "sent"
